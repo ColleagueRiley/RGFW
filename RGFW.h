@@ -2991,6 +2991,7 @@ RGFWDEF RGFW_key RGFW_physicalToMappedKey(RGFW_key keycode);
 		u8* bitmapBits;
 		RGFW_format format;
 		HDC hdcMem;
+		HGDIOBJ oldBitmap;
 	};
 
 	#ifdef RGFW_OPENGL
@@ -4436,9 +4437,11 @@ RGFW_window* RGFW_createWindowPtr(const char* name, i32 x, i32 y, i32 w, i32 h, 
 			u8* data = (u8*)RGFW_ALLOC((u32)(win->w * win->h * 3));
 			RGFW_MEMZERO(data, (u32)(win->w * win->h * 3) * sizeof(u8));
 			RGFW_surface* surface = RGFW_createSurface(data, win->w, win->h, RGFW_formatBGR8);
-			RGFW_window_blitSurface(win, surface);
+			if (surface != NULL) {
+				RGFW_window_blitSurface(win, surface);
+				RGFW_surface_free(surface);
+			}
 			RGFW_FREE(data);
-			RGFW_surface_free(surface);
 		}
 	}
 #endif
@@ -4861,8 +4864,12 @@ void RGFW_window_moveToMonitor(RGFW_window* win, RGFW_monitor* m) {
 
 RGFW_surface* RGFW_createSurface(u8* data, i32 w, i32 h, RGFW_format format) {
 	RGFW_surface* surface = (RGFW_surface*)RGFW_ALLOC(sizeof(RGFW_surface));
+	if (surface == NULL) return NULL;
 	RGFW_MEMZERO(surface, sizeof(RGFW_surface));
-	RGFW_createSurfacePtr(data, w, h, format, surface);
+	if (RGFW_createSurfacePtr(data, w, h, format, surface) == RGFW_FALSE) {
+		RGFW_FREE(surface);
+		return NULL;
+	}
 	return surface;
 }
 
@@ -4871,6 +4878,7 @@ void RGFW_surface_setConvertFunc(RGFW_surface* surface, RGFW_convertImageDataFun
 }
 
 void RGFW_surface_free(RGFW_surface* surface) {
+	if (surface == NULL) return;
 	RGFW_surface_freePtr(surface);
 	RGFW_FREE(surface);
 }
@@ -4881,8 +4889,12 @@ RGFW_nativeImage* RGFW_surface_getNativeImage(RGFW_surface* surface) {
 
 RGFW_surface* RGFW_window_createSurface(RGFW_window* win, u8* data, i32 w, i32 h, RGFW_format format) {
 	RGFW_surface* surface = (RGFW_surface*)RGFW_ALLOC(sizeof(RGFW_surface));
+	if (surface == NULL) return NULL;
 	RGFW_MEMZERO(surface, sizeof(RGFW_surface));
-	RGFW_window_createSurfacePtr(win, data, w, h, format, surface);
+	if (RGFW_window_createSurfacePtr(win, data, w, h, format, surface) == RGFW_FALSE) {
+		RGFW_FREE(surface);
+		return NULL;
+	}
 	return surface;
 }
 
@@ -11583,10 +11595,9 @@ WGPUSurface RGFW_FUNC(RGFW_window_createSurface_WebGPU) (RGFW_window* window, WG
 #define WM_DPICHANGED       0x02E0
 #endif
 
-#define RGFW_LOAD_LIBRARY(x, lib) if (x == NULL) { x = LoadLibraryA(lib); RGFW_ASSERT(x != NULL); }
+#define RGFW_LOAD_LIBRARY(x, lib) if (x == NULL) { x = LoadLibraryA(lib); }
 #define RGFW_PROC_DEF(proc, name) if (name##SRC == NULL && proc != NULL) { \
                                         name##SRC = (PFN_##name)(RGFW_proc)GetProcAddress((proc), (#name)); \
-                                        RGFW_ASSERT(name##SRC != NULL); \
                                     }
 
 HMODULE RGFW_Shcore_dll = NULL;
@@ -11739,8 +11750,14 @@ RGFW_bool RGFW_loadGL(void) {
 	}
 
 	RGFW_LOAD_LIBRARY(_RGFW->nativeGL_handle, "opengl32.dll");
+	if (_RGFW->nativeGL_handle == NULL) {
+		return RGFW_FALSE;
+	}
 	_RGFW->glGetProcAddress = (RGFW_proc(*)(const char*))(RGFW_proc)GetProcAddress((HMODULE)_RGFW->nativeGL_handle, "wglGetProcAddress");
-	RGFW_ASSERT(_RGFW->glGetProcAddress);
+	if (_RGFW->glGetProcAddress == NULL) {
+		RGFW_unloadGL();
+		return RGFW_FALSE;
+	}
 
 	#define RGFW_WGL_PROC(name) if (RGFW_##name == NULL) RGFW_##name = (RGFW_##name##Proc)RGFW_getProcAddress_OpenGL(#name);
 
@@ -12210,6 +12227,15 @@ RGFW_bool RGFW_createSurfacePtr(u8* data, i32 w, i32 h, RGFW_format format, RGFW
 	surface->w = w;
 	surface->h = h;
 	surface->format = format;
+	surface->native.bitmap = NULL;
+	surface->native.oldBitmap = NULL;
+	surface->native.bitmapBits = NULL;
+	surface->native.hdcMem = NULL;
+
+	if (w <= 0 || h <= 0) {
+		RGFW_debugCallback(RGFW_typeError, RGFW_errBuffer, "Invalid surface dimensions.");
+		return RGFW_FALSE;
+	}
 
 	BITMAPV5HEADER bi;
 	ZeroMemory(&bi, sizeof(bi));
@@ -12220,20 +12246,44 @@ RGFW_bool RGFW_createSurfacePtr(u8* data, i32 w, i32 h, RGFW_format format, RGFW
 	bi.bV5BitCount = (format >= RGFW_formatRGBA8) ? 32 : 24;
 	bi.bV5Compression = BI_RGB;
 
-	surface->native.bitmap = CreateDIBSection(_RGFW->root->src.hdc,
+	HDC refHdc = (_RGFW != NULL && _RGFW->root != NULL) ? _RGFW->root->src.hdc : NULL;
+	surface->native.bitmap = CreateDIBSection(refHdc,
 		(BITMAPINFO*) &bi, DIB_RGB_COLORS,
 		(void**) &surface->native.bitmapBits,
 		NULL, (DWORD) 0);
 
 	surface->native.format = (format >= RGFW_formatRGBA8) ? (RGFW_format) RGFW_formatBGRA8 : (RGFW_format) RGFW_formatBGR8;
 
-	if (surface->native.bitmap == NULL) {
-		RGFW_debugCallback(RGFW_typeError, RGFW_errBuffer,  "Failed to create DIB section.");
+	if (surface->native.bitmap == NULL || surface->native.bitmapBits == NULL) {
+		if (surface->native.bitmap != NULL) {
+			DeleteObject(surface->native.bitmap);
+			surface->native.bitmap = NULL;
+		}
+		surface->native.bitmapBits = NULL;
+		RGFW_debugCallback(RGFW_typeError, RGFW_errBuffer, "Failed to create DIB section.");
 		return RGFW_FALSE;
 	}
 
-	surface->native.hdcMem = CreateCompatibleDC(_RGFW->root->src.hdc);
-	SelectObject(surface->native.hdcMem, surface->native.bitmap);
+	surface->native.hdcMem = CreateCompatibleDC(refHdc);
+	if (surface->native.hdcMem == NULL) {
+		DeleteObject(surface->native.bitmap);
+		surface->native.bitmap = NULL;
+		surface->native.bitmapBits = NULL;
+		RGFW_debugCallback(RGFW_typeError, RGFW_errBuffer, "Failed to create compatible DC for surface.");
+		return RGFW_FALSE;
+	}
+
+	surface->native.oldBitmap = SelectObject(surface->native.hdcMem, surface->native.bitmap);
+	if (surface->native.oldBitmap == NULL || surface->native.oldBitmap == (HGDIOBJ)(INT_PTR)-1) {
+		DeleteDC(surface->native.hdcMem);
+		DeleteObject(surface->native.bitmap);
+		surface->native.hdcMem = NULL;
+		surface->native.bitmap = NULL;
+		surface->native.oldBitmap = NULL;
+		surface->native.bitmapBits = NULL;
+		RGFW_debugCallback(RGFW_typeError, RGFW_errBuffer, "Failed to select surface bitmap into DC.");
+		return RGFW_FALSE;
+	}
 
 	return RGFW_TRUE;
 }
@@ -12241,13 +12291,36 @@ RGFW_bool RGFW_createSurfacePtr(u8* data, i32 w, i32 h, RGFW_format format, RGFW
 void RGFW_surface_freePtr(RGFW_surface* surface) {
 	RGFW_ASSERT(surface != NULL);
 
-	DeleteDC(surface->native.hdcMem);
-	DeleteObject(surface->native.bitmap);
+	if (surface->native.hdcMem != NULL) {
+		if (surface->native.oldBitmap != NULL) {
+			SelectObject(surface->native.hdcMem, surface->native.oldBitmap);
+			surface->native.oldBitmap = NULL;
+		}
+		DeleteDC(surface->native.hdcMem);
+		surface->native.hdcMem = NULL;
+	}
+
+	if (surface->native.bitmap != NULL) {
+		DeleteObject(surface->native.bitmap);
+		surface->native.bitmap = NULL;
+	}
+
+	surface->native.bitmapBits = NULL;
 }
 
 void RGFW_window_blitSurface(RGFW_window* win, RGFW_surface* surface) {
-	RGFW_copyImageData(surface->native.bitmapBits, surface->w, RGFW_MIN(win->h, surface->h), surface->native.format, surface->data, surface->format, surface->convertFunc);
-	BitBlt(win->src.hdc, 0, 0, RGFW_MIN(win->w, surface->w), RGFW_MIN(win->h, surface->h), surface->native.hdcMem, 0, 0, SRCCOPY);
+	if (win == NULL || surface == NULL || surface->native.bitmapBits == NULL || surface->native.hdcMem == NULL || surface->data == NULL) {
+		return;
+	}
+
+	i32 blitW = RGFW_MIN(win->w, surface->w);
+	i32 blitH = RGFW_MIN(win->h, surface->h);
+	if (blitW <= 0 || blitH <= 0) {
+		return;
+	}
+
+	RGFW_copyImageData(surface->native.bitmapBits, surface->w, blitH, surface->native.format, surface->data, surface->format, surface->convertFunc);
+	BitBlt(win->src.hdc, 0, 0, blitW, blitH, surface->native.hdcMem, 0, 0, SRCCOPY);
 }
 
 void RGFW_window_setRawMouseModePlatform(RGFW_window* win, RGFW_bool state) {
