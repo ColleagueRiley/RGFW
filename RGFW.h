@@ -4961,16 +4961,18 @@ RGFW_monitorNode* RGFW_monitors_add(const RGFW_monitor* mon) {
 			if (_RGFW->monitors.freeList.head == NULL) {
 				_RGFW->monitors.freeList.cur = NULL;
 			}
-		} else
-	#elif !defined(RGFW_NO_ALLOCATE_MONITORS)
-	{
-		node = (RGFW_monitorNode*)RGFW_ALLOC(sizeof(RGFW_monitorNode));
-	}
+		}
+	#endif
+
+	#if !defined(RGFW_NO_ALLOCATE_MONITORS)
+		if (node == NULL) {
+			node = (RGFW_monitorNode*)RGFW_ALLOC(sizeof(RGFW_monitorNode));
+		}
 	#endif
 
 	if (node == NULL) return NULL;
 
-	node->next = NULL;
+	RGFW_MEMZERO(node, sizeof(RGFW_monitorNode));
 
 	if (_RGFW->monitors.list.head == NULL) {
 		_RGFW->monitors.list.head = node;
@@ -4989,15 +4991,27 @@ RGFW_monitorNode* RGFW_monitors_add(const RGFW_monitor* mon) {
 }
 
 void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
+	if (node == NULL) return;
+
 	_RGFW->monitors.count -= 1;
 
 	RGFW_monitorNode_free(node);
 
 	/* remove node from the list */
-	if (prev != node) {
+	if (prev != NULL && prev != node) {
 		prev->next = node->next;
+		if (_RGFW->monitors.list.cur == node) {
+			_RGFW->monitors.list.cur = prev;
+		}
 	} else { /* node is the head */
 		_RGFW->monitors.list.head = node->next;
+		if (_RGFW->monitors.list.cur == node) {
+			_RGFW->monitors.list.cur = NULL;
+		}
+	}
+
+	if (_RGFW->monitors.primary == node) {
+		_RGFW->monitors.primary = _RGFW->monitors.list.head;
 	}
 
 	node->next = NULL;
@@ -5013,22 +5027,29 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 		}
 
 		_RGFW->monitors.freeList.cur = node;
-	} else
-	{
-	#elif !defined(RGFW_NO_ALLOCATE_MONITORS)
+		return;
+	}
+	#endif
+
+	#if !defined(RGFW_NO_ALLOCATE_MONITORS)
 		RGFW_FREE(node);
 	#endif
-	}
 }
 
 void RGFW_monitors_refresh(void) {
-	RGFW_monitorNode* prev = _RGFW->monitors.list.head;
-	for (RGFW_monitorNode* node = _RGFW->monitors.list.head; node; node = node->next) {
-		if (node->disconnected == RGFW_FALSE) continue;
+	RGFW_monitorNode* prev = NULL;
+	RGFW_monitorNode* node = _RGFW->monitors.list.head;
+	while (node != NULL) {
+		RGFW_monitorNode* next = node->next;
+		if (node->disconnected == RGFW_FALSE) {
+			prev = node;
+			node = next;
+			continue;
+		}
 
 		RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_FALSE);
 		RGFW_monitors_remove(node, prev);
-		prev = node;
+		node = next;
 	}
 }
 
@@ -5242,6 +5263,10 @@ RGFW_monitor* RGFW_getPrimaryMonitor(void) {
 		_RGFW->monitors.primary = _RGFW->monitors.list.head;
 	}
 
+	if (_RGFW->monitors.primary == NULL) {
+		return NULL;
+	}
+
 	return &_RGFW->monitors.primary->mon;
 }
 
@@ -5445,6 +5470,9 @@ void RGFW_window_setFullscreen(RGFW_window* win, RGFW_fullscreenMode fullscreen)
 	}
 
 	if (fullscreen) {
+		RGFW_monitor* mon = RGFW_window_getMonitor(win);
+		if (mon == NULL) return;
+
 		win->internal.oldX = win->x;
 		win->internal.oldY = win->y;
 		win->internal.oldW = win->w;
@@ -5453,7 +5481,6 @@ void RGFW_window_setFullscreen(RGFW_window* win, RGFW_fullscreenMode fullscreen)
 		win->internal.oldBorderless = RGFW_window_borderless(win);
 		RGFW_window_setBorder(win, 0);
 
-		RGFW_monitor* mon  = RGFW_window_getMonitor(win);
 		RGFW_window_move(win, mon->x, mon->y);
 
 		if (fullscreen == RGFW_fullscreenExclusive) {
@@ -9066,7 +9093,7 @@ RGFW_monitor* RGFW_FUNC(RGFW_window_getMonitor) (RGFW_window* win) {
 	}
 
 
-	return &_RGFW->monitors.list.head->mon;
+	return RGFW_getPrimaryMonitor();
 }
 
 #ifdef RGFW_OPENGL
@@ -12916,23 +12943,30 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 
 	HDC hdc = CreateDCW(monitorInfo.szDevice, NULL, NULL, NULL);
 
-	float dpiX = (float)GetDeviceCaps(hdc, LOGPIXELSX);
-	float dpiY = (float)GetDeviceCaps(hdc, LOGPIXELSY);
+	float dpiX = 96.0f;
+	float dpiY = 96.0f;
+	if (hdc != NULL) {
+		dpiX = (float)GetDeviceCaps(hdc, LOGPIXELSX);
+		dpiY = (float)GetDeviceCaps(hdc, LOGPIXELSY);
+		if (dpiX <= 0.0f) dpiX = 96.0f;
+		if (dpiY <= 0.0f) dpiY = 96.0f;
+
+		node->mon.physW = (float)GetDeviceCaps(hdc, HORZSIZE) / 25.4f;
+		node->mon.physH = (float)GetDeviceCaps(hdc, VERTSIZE) / 25.4f;
+		DeleteDC(hdc);
+	}
 
 	node->mon.scaleX = dpiX / 96.0f;
 	node->mon.scaleY = dpiY / 96.0f;
 	node->mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
 
-	node->mon.physW = (float)GetDeviceCaps(hdc, HORZSIZE) / 25.4f;
-	node->mon.physH = (float)GetDeviceCaps(hdc, VERTSIZE) / 25.4f;
-	DeleteDC(hdc);
-
 	if (RGFW_Shcore_dll != NULL && GetDpiForMonitor != NULL) {
-		u32 x, y;
-		GetDpiForMonitor(node->hMonitor, MDT_EFFECTIVE_DPI, &x, &y);
-		node->mon.scaleX = (float) (x) / (float) 96.0f;
-		node->mon.scaleY = (float) (y) / (float) 96.0f;
-		node->mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
+		u32 x = 0, y = 0;
+		if (GetDpiForMonitor(node->hMonitor, MDT_EFFECTIVE_DPI, &x, &y) == S_OK && x > 0 && y > 0) {
+			node->mon.scaleX = (float)x / 96.0f;
+			node->mon.scaleY = (float)y / 96.0f;
+			node->mon.pixelRatio = x >= 192 ? 2.0f : 1.0f;
+		}
 	}
 
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
@@ -12946,6 +12980,8 @@ RGFWDEF void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW*
 void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW* dd) {
 	RGFW_monitorNode* prev = _RGFW->monitors.list.cur;
 	RGFW_monitorNode* node = RGFW_monitors_add(NULL);
+	if (node == NULL) return;
+
 	wcscpy(node->adapterName, adapter->DeviceName);
 
 	if (RGFW_win32_initMonitor(adapter, node) == RGFW_FALSE) {	
@@ -12957,10 +12993,10 @@ void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW* dd) {
 	if (dd) {
 		wcscpy(node->deviceName, dd->DeviceName);
 		i32 size = RGFW_createUTF8FromWideStringWin32(dd->DeviceString, node->mon.name, sizeof(node->mon.name));
-		node->mon.name[size - 1] = '\0';
+		node->mon.name[size > 0 ? size - 1 : 0] = '\0';
 	} else {
 		i32 size = RGFW_createUTF8FromWideStringWin32(adapter->DeviceString, node->mon.name, sizeof(node->mon.name));
-		node->mon.name[size - 1] = '\0';
+		node->mon.name[size > 0 ? size - 1 : 0] = '\0';
 	}
 
 	RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_TRUE);
@@ -13002,8 +13038,9 @@ void RGFW_pollMonitors(void) {
 			RGFW_monitorNode* node;
 			for (node = _RGFW->monitors.list.head; node; node = node->next) {
 				if (node->disconnected == RGFW_TRUE && wcscmp(node->deviceName, dd.DeviceName) == 0) {
-					node->disconnected = RGFW_FALSE;
-					RGFW_win32_initMonitor(&adapter, node);
+					if (RGFW_win32_initMonitor(&adapter, node) == RGFW_TRUE) {
+						node->disconnected = RGFW_FALSE;
+					}
 					break;
 				}
 			}
@@ -13020,8 +13057,9 @@ void RGFW_pollMonitors(void) {
    			RGFW_monitorNode* node;
 			for (node = _RGFW->monitors.list.head; node; node = node->next) {
 				if (node->disconnected == RGFW_TRUE && wcscmp(node->adapterName, adapter.DeviceName) == 0) {
-					node->disconnected = RGFW_FALSE;
-					RGFW_win32_initMonitor(&adapter, node);
+					if (RGFW_win32_initMonitor(&adapter, node) == RGFW_TRUE) {
+						node->disconnected = RGFW_FALSE;
+					}
 					break;
 				}
 			}
@@ -13030,7 +13068,7 @@ void RGFW_pollMonitors(void) {
 				continue;
 			}
 
-			RGFW_win32_createMonitor(&adapter, &dd);
+			RGFW_win32_createMonitor(&adapter, NULL);
         }
 	}
 
@@ -15644,6 +15682,10 @@ void RGFW_pollMonitors(void) {
 			continue;
 		} else {
 			node = RGFW_monitors_add(&monitor);
+			if (node == NULL) {
+				CFRelease(allModes);
+				continue;
+			}
 
 			node->allModes = allModes;
 			node->screen = (void*)screen;
