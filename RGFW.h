@@ -3692,12 +3692,14 @@ const RGFW_dataTransfer* RGFW_readClipboard(RGFW_dataTransferType requestedType)
 	RGFW_ASSERT(cont_data != NULL);
 
 	RGFW_dataTransfer* data = (RGFW_dataTransfer*)(void*)cont_data;
-	ret = RGFW_readClipboardPtr(requestedType, (u8*)&cont_data[sizeof(RGFW_dataTransfer) - 1], data_check.length, data);
+	ret = RGFW_readClipboardPtr(requestedType, (u8*)&cont_data[sizeof(RGFW_dataTransfer)], data_check.length, data);
 
 	if (ret == RGFW_FALSE || data->length == 0) {
 		RGFW_FREE(cont_data);
 		data = NULL;
-	} else if (_RGFW->clipboard) {
+	}
+
+	if (_RGFW->clipboard) {
 		RGFW_FREE(_RGFW->clipboard);
 	}
 
@@ -4334,6 +4336,11 @@ void RGFW_deinit_ptr(RGFW_info* info) {
 	}
 
 	RGFW_freeMonitors();
+
+	if (_RGFW->clipboard != NULL) {
+		RGFW_FREE(_RGFW->clipboard);
+		_RGFW->clipboard = NULL;
+	}
 
 	RGFW_debugCallback(RGFW_typeInfo, RGFW_infoGlobal, "global context deinitialized");
 	RGFW_deinitPlatform();
@@ -8593,6 +8600,8 @@ i32 RGFW_XHandleClipboardSelectionHelper(void) {
 
 RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 	RGFW_ASSERT(_RGFW && "An RGFW context must be initialized using RGFW_init and/or set with RGFW_setInfo");
+	RGFW_ASSERT(data != NULL);
+	if (data->length > 0 && data->data == NULL) return RGFW_FALSE;
 
     /* request ownership of the clipboard section and request to convert it, this means its our job to convert it */
 	XSetSelectionOwner(_RGFW->display, _RGFW->CLIPBOARD, _RGFW->helperWindow, CurrentTime);
@@ -8607,15 +8616,17 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 	}
 
 	size_t length = data->length;
-	if (data->data[data->length - 1] != '\0') {
+	if (length == 0 || data->data[data->length - 1] != '\0') {
 		length += 1;
 	}
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
-	RGFW_MEMCPY(data_ptr, data->data, data->length);
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
+	if (data->length > 0) {
+		RGFW_MEMCPY(data_ptr, data->data, data->length);
+	}
 	data_ptr[length - 1] = '\0';
 
 	_RGFW->unixClipboard->data = (const char*)data_ptr;
@@ -10335,10 +10346,10 @@ static void RGFW_wl_data_device_selection(void *data, struct wl_data_device *wl_
 
   if (_RGFW->unixClipboard != NULL) RGFW_FREE(_RGFW->unixClipboard);
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + (size_t)n);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, buf, (size_t)n);
 	data_ptr[length - 1] = '\0';
 
@@ -11293,6 +11304,7 @@ RGFW_bool RGFW_FUNC(RGFW_readClipboardPtr) (RGFW_dataTransferType requestedType,
 
 RGFW_bool RGFW_FUNC(RGFW_writeClipboard) (const RGFW_dataTransfer* data) {
 	RGFW_ASSERT(data != NULL);
+	if (data->length > 0 && data->data == NULL) return RGFW_FALSE;
 
 	/* compositor does not support wl_data_device_manager
 		clients cannot read rgfw's clipboard
@@ -11305,14 +11317,16 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard) (const RGFW_dataTransfer* data) {
 	}
 
 	// set the contents
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
-	RGFW_ASSERT(_RGFW->unixClipboard!= NULL);
-
 	size_t length = data->length;
-	if (data->data[length - 1] != '\0') length += 1;
+	if (length == 0 || data->data[length - 1] != '\0') length += 1;
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
-	RGFW_MEMCPY(data_ptr, data->data, data->length);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
+	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
+
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
+	if (data->length > 0) {
+		RGFW_MEMCPY(data_ptr, data->data, data->length);
+	}
 	data_ptr[length - 1] = '\0';
 
 	_RGFW->unixClipboard->data = data_ptr;
@@ -13389,11 +13403,19 @@ RGFW_bool RGFW_readClipboardPtr(RGFW_dataTransferType requestedType, u8* buffer,
 	}
 
 	wchar_t* wstr = (wchar_t*) GlobalLock(hData);
+	if (wstr == NULL) {
+		CloseClipboard();
+		return RGFW_FALSE;
+	}
 
 	RGFW_bool ret = RGFW_TRUE;
 
 	i32 length = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, NULL, 0, NULL, NULL);
-	if (length <= 0) return RGFW_FALSE;
+	if (length <= 0) {
+		GlobalUnlock(hData);
+		CloseClipboard();
+		return RGFW_FALSE;
+	}
 
 	data->length = (size_t)length;
 	data->type = RGFW_dataText;
@@ -13401,8 +13423,11 @@ RGFW_bool RGFW_readClipboardPtr(RGFW_dataTransferType requestedType, u8* buffer,
 	if (buffer != NULL && capacity < data->length) {
 		ret = RGFW_FALSE;
 	} else if (buffer != NULL && data->length) {
-		if (WideCharToMultiByte(CP_UTF8, 0, wstr, -1, (char*)buffer, length, NULL, NULL) <= 0) return RGFW_FALSE;
-		data->data = (const char*)buffer;
+		if (WideCharToMultiByte(CP_UTF8, 0, wstr, -1, (char*)buffer, length, NULL, NULL) <= 0) {
+			ret = RGFW_FALSE;
+		} else {
+			data->data = (const char*)buffer;
+		}
 	}
 
 	/* Release the clipboard data */
@@ -13414,7 +13439,19 @@ RGFW_bool RGFW_readClipboardPtr(RGFW_dataTransferType requestedType, u8* buffer,
 
 RGFW_bool RGFW_writeClipboard(const RGFW_dataTransfer* data) {
 	RGFW_ASSERT(data != NULL);
-	HANDLE object = GlobalAlloc(GMEM_MOVEABLE, data->length * sizeof(WCHAR));
+	if (data->length > (size_t)INT_MAX)
+		return RGFW_FALSE;
+
+	i32 wideLen = 0;
+	if (data->length > 0) {
+		if (data->data == NULL)
+			return RGFW_FALSE;
+		wideLen = MultiByteToWideChar(CP_UTF8, 0, data->data, (i32)data->length, NULL, 0);
+		if (wideLen <= 0 || (size_t)wideLen >= (SIZE_MAX / sizeof(WCHAR)))
+			return RGFW_FALSE;
+	}
+
+	HANDLE object = GlobalAlloc(GMEM_MOVEABLE, ((size_t)wideLen + 1) * sizeof(WCHAR));
 	if (!object)
 		return RGFW_FALSE;
 
@@ -13424,7 +13461,14 @@ RGFW_bool RGFW_writeClipboard(const RGFW_dataTransfer* data) {
 		return RGFW_FALSE;
 	}
 
-	MultiByteToWideChar(CP_UTF8, 0, data->data, -1, buffer, (i32)data->length);
+	if (wideLen > 0) {
+		if (MultiByteToWideChar(CP_UTF8, 0, data->data, (i32)data->length, buffer, wideLen) <= 0) {
+			GlobalUnlock(object);
+			GlobalFree(object);
+			return RGFW_FALSE;
+		}
+	}
+	buffer[wideLen] = L'\0';
 	GlobalUnlock(object);
 
 	size_t retry = 0;
@@ -13440,7 +13484,11 @@ RGFW_bool RGFW_writeClipboard(const RGFW_dataTransfer* data) {
 	}
 
 	EmptyClipboard();
-	SetClipboardData(CF_UNICODETEXT, object);
+	if (SetClipboardData(CF_UNICODETEXT, object) == NULL) {
+		CloseClipboard();
+		GlobalFree(object);
+		return RGFW_FALSE;
+	}
 	CloseClipboard();
 
 	return RGFW_TRUE;

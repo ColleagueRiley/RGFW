@@ -20,6 +20,7 @@ int main(void) {
 		const RGFW_dataTransfer* clipboard = RGFW_readClipboard(RGFW_dataText);
 		assert(clipboard);
 		assert(clipboard->type == data.type);
+		assert((const u8*)clipboard->data >= (const u8*)clipboard + sizeof(RGFW_dataTransfer));
 
 		fwrite(data.data, 1, data.length, stdout);
 		printf(" : ");
