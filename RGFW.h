@@ -4961,11 +4961,12 @@ RGFW_monitorNode* RGFW_monitors_add(const RGFW_monitor* mon) {
 			if (_RGFW->monitors.freeList.head == NULL) {
 				_RGFW->monitors.freeList.cur = NULL;
 			}
-		} else
-	#elif !defined(RGFW_NO_ALLOCATE_MONITORS)
-	{
-		node = (RGFW_monitorNode*)RGFW_ALLOC(sizeof(RGFW_monitorNode));
-	}
+		}
+	#endif
+	#ifndef RGFW_NO_ALLOCATE_MONITORS
+		if (node == NULL) {
+			node = (RGFW_monitorNode*)RGFW_ALLOC(sizeof(RGFW_monitorNode));
+		}
 	#endif
 
 	if (node == NULL) return NULL;
@@ -5014,11 +5015,14 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 
 		_RGFW->monitors.freeList.cur = node;
 	} else
-	{
-	#elif !defined(RGFW_NO_ALLOCATE_MONITORS)
-		RGFW_FREE(node);
 	#endif
+	#ifndef RGFW_NO_ALLOCATE_MONITORS
+	{
+		RGFW_FREE(node);
 	}
+	#else
+	{}
+	#endif
 }
 
 void RGFW_monitors_refresh(void) {
@@ -12938,7 +12942,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
 		_RGFW->monitors.primary = node;
 	}
-	
+
 	return RGFW_TRUE;
 }
 
@@ -12948,7 +12952,7 @@ void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW* dd) {
 	RGFW_monitorNode* node = RGFW_monitors_add(NULL);
 	wcscpy(node->adapterName, adapter->DeviceName);
 
-	if (RGFW_win32_initMonitor(adapter, node) == RGFW_FALSE) {	
+	if (RGFW_win32_initMonitor(adapter, node) == RGFW_FALSE) {
 		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "failed to create a monitor");
 		RGFW_monitors_remove(node, prev);
 		return;
