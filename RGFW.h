@@ -5014,14 +5014,11 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 		}
 
 		_RGFW->monitors.freeList.cur = node;
-	} else
+		return; /* return here is needed otherwise preallocated monitor could be freed */
+	}
 	#endif
 	#ifndef RGFW_NO_ALLOCATE_MONITORS
-	{
 		RGFW_FREE(node);
-	}
-	#else
-	{}
 	#endif
 }
 
