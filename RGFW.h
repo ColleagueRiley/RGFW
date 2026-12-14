@@ -4391,6 +4391,7 @@ RGFW_window* RGFW_createWindowPtr(const char* name, i32 x, i32 y, i32 w, i32 h, 
 	win->internal.mouse = _RGFW->standardMice[RGFW_mouseNormal];
 	win->internal.flags = flags & ~reservedFlags;
 	win->internal.enabledEvents = RGFW_allEventFlags;
+	win->internal.exitKey = RGFW_keyNULL;
 	win->next = NULL;
 
 	RGFW_window* ret = RGFW_createWindowPlatform(name, win->internal.flags, win);
