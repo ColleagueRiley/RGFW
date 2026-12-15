@@ -6849,19 +6849,11 @@ void RGFW_unix_parseURI(RGFW_window* win, char* data) {
 		if (line[0] == '#')
 			continue;
 
-		char* l;
-		for (l = line; 1; l++) {
-			if ((l - line) > 7)
-				break;
-			else if (*l != prefix[(l - line)])
-				break;
-			else if (*l == '\0' && prefix[(l - line)] == '\0') {
-				line += 7;
-				while (*line != '/')
-					line++;
-				break;
-			} else if (*l == '\0')
-				break;
+		if (RGFW_STRNCMP(line, prefix, 7) == 0) {
+			line += 7;
+			/* skip the host part of file://host/path */
+			while (*line != '\0' && *line != '/')
+				line++;
 		}
 
 		size_t len = RGFW_unix_stringlen(line);
@@ -6877,10 +6869,6 @@ void RGFW_unix_parseURI(RGFW_window* win, char* data) {
 				path[index] = (char) RGFW_STRTOL(digits, NULL, 16);
 				line += 2;
 			} else {
-				if (index >= len) {
-					break;
-				}
-
 				path[index] = *line;
 			}
 
@@ -6888,8 +6876,8 @@ void RGFW_unix_parseURI(RGFW_window* win, char* data) {
 			line++;
 		}
 
-		path[len] = '\0';
-		RGFW_dataDropCallback(win, (const char*)path, len + 1, RGFW_dataFile);
+		path[index] = '\0';
+		RGFW_dataDropCallback(win, (const char*)path, index + 1, RGFW_dataFile);
 		RGFW_FREE(path);
 	}
 }
