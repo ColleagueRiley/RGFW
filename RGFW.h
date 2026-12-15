@@ -8609,11 +8609,11 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 	}
 
 	size_t length = data->length;
-	if (data->data[data->length - 1] != '\0') {
+	if (data->length == 0 || data->data[data->length - 1] != '\0') {
 		length += 1;
 	}
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
 	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
@@ -11299,11 +11299,11 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard) (const RGFW_dataTransfer* data) {
 	}
 
 	// set the contents
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
-	RGFW_ASSERT(_RGFW->unixClipboard!= NULL);
-
 	size_t length = data->length;
-	if (data->data[length - 1] != '\0') length += 1;
+	if (length == 0 || data->data[length - 1] != '\0') length += 1;
+
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
+	RGFW_ASSERT(_RGFW->unixClipboard!= NULL);
 
 	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, data->data, data->length);
