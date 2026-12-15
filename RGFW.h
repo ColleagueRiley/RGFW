@@ -3692,7 +3692,8 @@ const RGFW_dataTransfer* RGFW_readClipboard(RGFW_dataTransferType requestedType)
 	RGFW_ASSERT(cont_data != NULL);
 
 	RGFW_dataTransfer* data = (RGFW_dataTransfer*)(void*)cont_data;
-	ret = RGFW_readClipboardPtr(requestedType, (u8*)&cont_data[sizeof(RGFW_dataTransfer) - 1], data_check.length, data);
+
+	ret = RGFW_readClipboardPtr(requestedType, (u8*)&cont_data[sizeof(RGFW_dataTransfer)], data_check.length, data);
 
 	if (ret == RGFW_FALSE || data->length == 0) {
 		RGFW_FREE(cont_data);
@@ -8615,7 +8616,7 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, data->data, data->length);
 	data_ptr[length - 1] = '\0';
 
@@ -9359,17 +9360,15 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 	if (_RGFW->display == NULL) return -1;
 
 	#define RGFW_LOAD_ATOM(name)  _RGFW->name = XInternAtom(_RGFW->display, #name, False)
-    RGFW_LOAD_ATOM(_NET_CURRENT_DESKTOP);
+	RGFW_LOAD_ATOM(_NET_CURRENT_DESKTOP);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_VERT);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_HORZ);
 	RGFW_LOAD_ATOM(_NET_WM_BYPASS_COMPOSITOR);
 	RGFW_LOAD_ATOM(_NET_WM_STATE);
-	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_VERT);
-	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_HORZ);
 	RGFW_LOAD_ATOM(_MOTIF_WM_HINTS);
 	RGFW_LOAD_ATOM(WM_DELETE_WINDOW);
 	RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST_COUNTER);
-    RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST);
+	RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST);
 	RGFW_LOAD_ATOM(ATOM_PAIR);
 	RGFW_LOAD_ATOM(MULTIPLE);
 	RGFW_LOAD_ATOM(TARGETS);
@@ -9385,20 +9384,14 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 	RGFW_LOAD_ATOM(XdndDrop);
 	RGFW_LOAD_ATOM(XdndFinished);
 	RGFW_LOAD_ATOM(XdndActionCopy);
-	RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST);
 	RGFW_LOAD_ATOM(WM_PROTOCOLS);
 	RGFW_LOAD_ATOM(WM_STATE);
-	RGFW_LOAD_ATOM(_NET_WM_STATE);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_FULLSCREEN);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_ABOVE);
 	RGFW_LOAD_ATOM(NET_WM_WINDOW_OPACITY);
-	RGFW_LOAD_ATOM(_NET_WM_STATE);
-	RGFW_LOAD_ATOM(_NET_WM_STATE_ABOVE);
 	RGFW_LOAD_ATOM(_NET_WM_NAME);
 	RGFW_LOAD_ATOM(_NET_WM_ICON);
-	RGFW_LOAD_ATOM(UTF8_STRING);
 	RGFW_LOAD_ATOM(XSEL_DATA);
-	RGFW_LOAD_ATOM(UTF8_STRING);
 	RGFW_LOAD_ATOM(CLIPBOARD);
 	RGFW_LOAD_ATOM(CLIPBOARD_MANAGER);
 	_RGFW->XtextUriList = XInternAtom(_RGFW->display, "text/uri-list", False);
@@ -10339,7 +10332,7 @@ static void RGFW_wl_data_device_selection(void *data, struct wl_data_device *wl_
 	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + (size_t)n);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, buf, (size_t)n);
 	data_ptr[length - 1] = '\0';
 
@@ -11312,7 +11305,7 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard) (const RGFW_dataTransfer* data) {
 	size_t length = data->length;
 	if (data->data[length - 1] != '\0') length += 1;
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, data->data, data->length);
 	data_ptr[length - 1] = '\0';
 
