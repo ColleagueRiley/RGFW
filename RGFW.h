@@ -10329,7 +10329,7 @@ static void RGFW_wl_data_device_selection(void *data, struct wl_data_device *wl_
 
   if (_RGFW->unixClipboard != NULL) RGFW_FREE(_RGFW->unixClipboard);
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + (size_t)n);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
 	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
