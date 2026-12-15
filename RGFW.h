@@ -8545,23 +8545,24 @@ RGFW_bool RGFW_FUNC(RGFW_readClipboardPtr) (RGFW_dataTransferType requestedType,
 		break;
 	}
 
-	XGetWindowProperty(event.xselection.display, event.xselection.requestor,
+	if (XGetWindowProperty(event.xselection.display, event.xselection.requestor,
 			event.xselection.property, 0L, (~0L), 0, AnyPropertyType, &target,
-			&format, &size, &N, (u8**) &data);
+			&format, &size, &N, (u8**) &data) != Success || data == NULL)
+		return RGFW_FALSE;
 
 	RGFW_bool ret = RGFW_TRUE;
 
 	size_t length = size;
-	if (data[size - 1] != '\0') length += 1;
+	if (size == 0 || data[size - 1] != '\0') length += 1;
 
-	if (size > capacity && buffer != NULL)
+	if (length > capacity && buffer != NULL)
 		ret = RGFW_FALSE;
 	else if ((target == _RGFW->UTF8_STRING || target == XA_STRING) && buffer != NULL) {
 		RGFW_MEMCPY(buffer, data, size);
 		buffer[length - 1] = '\0';
-
-		XFree(data);
 	} else if (buffer != NULL) ret = RGFW_FALSE;
+
+	XFree(data);
 
 	XDeleteProperty(event.xselection.display, event.xselection.requestor, event.xselection.property);
 
