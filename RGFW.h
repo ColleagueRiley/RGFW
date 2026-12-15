@@ -6546,6 +6546,7 @@ void RGFW_waitForEvent(i32 waitMS) {
 	}
 
 
+	const i32 timeoutMS = waitMS;
 	u64 start = RGFW_unix_getTimeNS();
 	if (RGFW_usingWayland()) {
 		#ifdef RGFW_WAYLAND
@@ -6558,8 +6559,12 @@ void RGFW_waitForEvent(i32 waitMS) {
 					return;
 			}
 
-			if (waitMS != RGFW_eventWaitNext) {
-				waitMS -= (i32)(RGFW_unix_getTimeNS() - start) / (i32)1e+6;
+			if (timeoutMS > 0) {
+				const u64 elapsedMS = (RGFW_unix_getTimeNS() - start) / 1000000;
+				if (elapsedMS >= (u64)timeoutMS)
+					break;
+
+				waitMS = timeoutMS - (i32)elapsedMS;
 			}
 		}
 
@@ -6574,8 +6579,12 @@ void RGFW_waitForEvent(i32 waitMS) {
 			if (poll(fds, 1, waitMS) <= 0)
 				break;
 
-			if (waitMS != RGFW_eventWaitNext) {
-				waitMS -= (i32)(RGFW_unix_getTimeNS() - start) / (i32)1e+6;
+			if (timeoutMS > 0) {
+				const u64 elapsedMS = (RGFW_unix_getTimeNS() - start) / 1000000;
+				if (elapsedMS >= (u64)timeoutMS)
+					break;
+
+				waitMS = timeoutMS - (i32)elapsedMS;
 			}
 		}
 		#endif
