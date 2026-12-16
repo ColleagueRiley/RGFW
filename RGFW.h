@@ -8608,6 +8608,14 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 		_RGFW->unixClipboard = NULL;
 	}
 
+	if (data->data == NULL || data->length == 0) {
+		_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer));
+		_RGFW->unixClipboard->data = (const char*)NULL;
+		_RGFW->unixClipboard->type = RGFW_dataText;
+		_RGFW->unixClipboard->length = 0;
+		return RGFW_TRUE;
+	}
+
 	size_t length = data->length;
 	if (data->length == 0 || data->data[data->length - 1] != '\0') {
 		length += 1;
