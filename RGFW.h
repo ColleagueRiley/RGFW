@@ -5002,6 +5002,18 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 		_RGFW->monitors.list.head = node->next;
 	}
 
+	if (node == _RGFW->monitors.primary) { /* set the primary monitor to the head monitor temporarily to avoid invalidating the primary monitor */
+		_RGFW->monitors.primary = _RGFW->monitors.list.head;
+	}
+
+	if (_RGFW->monitors.list.cur == node) {
+		_RGFW->monitors.list.cur = (prev == node) ? NULL : prev;
+	}
+
+	if (_RGFW->monitors.list.head == NULL && _RGFW->monitors.list.cur != NULL) {
+		_RGFW->monitors.list.head = _RGFW->monitors.list.cur;
+	}
+
 	node->next = NULL;
 
 	#if (RGFW_PREALLOCATED_MONITORS)
@@ -5024,13 +5036,17 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 }
 
 void RGFW_monitors_refresh(void) {
-	RGFW_monitorNode* prev = _RGFW->monitors.list.head;
-	for (RGFW_monitorNode* node = _RGFW->monitors.list.head; node; node = node->next) {
-		if (node->disconnected == RGFW_FALSE) continue;
+	RGFW_monitorNode* prev = NULL;
+	RGFW_monitorNode* node = _RGFW->monitors.list.head;
+	while (node) {
+		RGFW_monitorNode* next = node->next;
+		if (node->disconnected == RGFW_TRUE) {
+			RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_FALSE);
+			RGFW_monitors_remove(node, prev);
+		}
 
-		RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_FALSE);
-		RGFW_monitors_remove(node, prev);
 		prev = node;
+		node = next;
 	}
 }
 
