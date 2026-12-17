@@ -6452,11 +6452,10 @@ This is where OS specific stuff starts
 
 #ifdef RGFW_UNIX
 
-#define RGFW_LOAD_LIBRARY(x, lib) if (x == NULL) x = dlopen(lib, RTLD_LAZY | RTLD_LOCAL)
-#define RGFW_FREE_LIBRARY(x) if (x != NULL) dlclose(x); x = NULL;
 #define RGFW_PROC_DEF(proc, name) if (name##SRC == NULL && proc != NULL) { \
 	void* ptr = dlsym(proc, #name); \
 	if (ptr != NULL) RGFW_MEMCPY(&name##SRC, &ptr, sizeof(PFN_##name)); \
+	else RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load function " #name); \
 }
 
 #include <fcntl.h>
@@ -9411,11 +9410,11 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 
 	#if !defined(RGFW_NO_X11_CURSOR) && !defined(RGFW_NO_X11_CURSOR_PRELOAD)
 	#if defined(__CYGWIN__)
-				RGFW_LOAD_LIBRARY(X11Cursorhandle, "libXcursor-1.so");
+				X11Cursorhandle = dlopen("libXcursor-1.so", RTLD_LAZY | RTLD_LOCAL);
 	#elif defined(__OpenBSD__) || defined(__NetBSD__)
-				RGFW_LOAD_LIBRARY(X11Cursorhandle, "libXcursor.so");
+				X11Cursorhandle = dlopen("libXcursor.so", RTLD_LAZY | RTLD_LOCAL);
 	#else
-				RGFW_LOAD_LIBRARY(X11Cursorhandle, "libXcursor.so.1");
+				X11Cursorhandle = dlopen("libXcursor.so.1", RTLD_LAZY | RTLD_LOCAL);
 	#endif
 		RGFW_PROC_DEF(X11Cursorhandle, XcursorImageCreate);
 		RGFW_PROC_DEF(X11Cursorhandle, XcursorImageDestroy);
@@ -9424,22 +9423,22 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 
 	#if !defined(RGFW_NO_X11_XI_PRELOAD)
 	#if defined(__CYGWIN__)
-			RGFW_LOAD_LIBRARY(X11Xihandle, "libXi-6.so");
+			X11Xihandle = dlopen("libXi-6.so", RTLD_LAZY | RTLD_LOCAL);
 	#elif defined(__OpenBSD__) || defined(__NetBSD__)
-			RGFW_LOAD_LIBRARY(X11Xihandle, "libXi.so");
+			X11Xihandle = dlopen("libXi.so", RTLD_LAZY | RTLD_LOCAL);
 	#else
-			RGFW_LOAD_LIBRARY(X11Xihandle, "libXi.so.6");
+			X11Xihandle = dlopen("libXi.so.6", RTLD_LAZY | RTLD_LOCAL);
 	#endif
 			RGFW_PROC_DEF(X11Xihandle, XISelectEvents);
 	#endif
 
 	#if !defined(RGFW_NO_X11_EXT_PRELOAD)
 	#if defined(__CYGWIN__)
-			RGFW_LOAD_LIBRARY(X11XEXThandle, "libXext-6.so");
+			X11XEXThandle, "libXext-6.so");
 	#elif defined(__OpenBSD__) || defined(__NetBSD__)
-	        RGFW_LOAD_LIBRARY(X11XEXThandle, "libXext.so");
+	        X11XEXThandle = dlopen("libXext.so", RTLD_LAZY | RTLD_LOCAL);
 	#else
-			RGFW_LOAD_LIBRARY(X11XEXThandle, "libXext.so.6");
+			X11XEXThandle = dlopen("libXext.so.6", RTLD_LAZY | RTLD_LOCAL);
 	#endif
 			RGFW_PROC_DEF(X11XEXThandle, XSyncCreateCounter);
 			RGFW_PROC_DEF(X11XEXThandle, XSyncIntToValue);
@@ -9529,6 +9528,8 @@ void RGFW_deinitPlatform_X11(void) {
 	if (_RGFW->display)
 	    XCloseDisplay(_RGFW->display); /*!< kill connection to the x server */
 	_RGFW->display = NULL;
+
+	#define RGFW_FREE_LIBRARY(x) if (x != NULL) dlclose(x); x = NULL;
 
     #if !defined(RGFW_NO_X11_CURSOR_PRELOAD) && !defined(RGFW_NO_X11_CURSOR)
         RGFW_FREE_LIBRARY(X11Cursorhandle);
@@ -10452,7 +10453,7 @@ static int RGFW_wl_create_shm_file(off_t size) {
 
 RGFWDEF void RGFW_loadLibDecor(void);
 void RGFW_loadLibDecor(void) {
-	RGFW_LOAD_LIBRARY(_RGFW->libdecorHandle, "libdecor-0.so.0");
+	_RGFW->libdecorHandle = dlopen("libdecor-0.so.0", RTLD_LAZY | RTLD_LOCAL);
 	if (_RGFW->libdecorHandle == NULL) return;
 
 	#define RGFW_LIBDECOR_DEF(name) { \
@@ -10602,7 +10603,10 @@ void RGFW_deinitPlatform_Wayland(void) {
 		_RGFW->decorContext = NULL;
 	}
 
-    RGFW_FREE_LIBRARY(_RGFW->libdecorHandle);
+	if (_RGFW->libdecorHandle != NULL) {
+		dlclose(_RGFW->libdecorHandle);
+		_RGFW->libdecorHandle = NULL;
+	}
 
 	if (_RGFW->data_device_manager) {
 		wl_data_device_manager_destroy(_RGFW->data_device_manager);
@@ -11577,11 +11581,10 @@ WGPUSurface RGFW_FUNC(RGFW_window_createSurface_WebGPU) (RGFW_window* window, WG
 #define WM_DPICHANGED       0x02E0
 #endif
 
-#define RGFW_LOAD_LIBRARY(x, lib) if (x == NULL) { x = LoadLibraryA(lib); RGFW_ASSERT(x != NULL); }
 #define RGFW_PROC_DEF(proc, name) if (name##SRC == NULL && proc != NULL) { \
                                         name##SRC = (PFN_##name)(RGFW_proc)GetProcAddress((proc), (#name)); \
-                                        RGFW_ASSERT(name##SRC != NULL); \
-                                    }
+										if (name##SRC == NULL) RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load function " #name); \
+									}
 
 HMODULE RGFW_Shcore_dll = NULL;
 typedef HRESULT (WINAPI *PFN_GetDpiForMonitor)(HMONITOR,MONITOR_DPI_TYPE,UINT*,UINT*);
@@ -11732,7 +11735,12 @@ RGFW_bool RGFW_loadGL(void) {
 		return RGFW_TRUE;
 	}
 
-	RGFW_LOAD_LIBRARY(_RGFW->nativeGL_handle, "opengl32.dll");
+	_RGFW->nativeGL_handle = LoadLibraryA("opengl32.dll");
+	if (_RGFW->nativeGL_handle == NULL) {
+        RGFW_debugCallback(RGFW_typeError, RGFW_errOpenGLContext,  "Failed to load OpenGL dll");
+		return RGFW_FALSE;
+	}
+
 	_RGFW->glGetProcAddress = (RGFW_proc(*)(const char*))(RGFW_proc)GetProcAddress((HMODULE)_RGFW->nativeGL_handle, "wglGetProcAddress");
 	RGFW_ASSERT(_RGFW->glGetProcAddress);
 
@@ -12394,7 +12402,7 @@ i32 RGFW_initPlatform(const char* className, RGFW_initFlags flags) {
 		SetProcessDPIAware();
 	#endif
 
-	RGFW_LOAD_LIBRARY(RGFW_winmm_dll, "winmm.dll");
+	RGFW_winmm_dll = LoadLibraryA("winmm.dll");
 	if (RGFW_winmm_dll) {
 		RGFW_PROC_DEF(RGFW_winmm_dll, timeBeginPeriod);
 		RGFW_PROC_DEF(RGFW_winmm_dll, timeEndPeriod);
@@ -12405,7 +12413,7 @@ i32 RGFW_initPlatform(const char* className, RGFW_initFlags flags) {
 		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load winmm.dll timing functions will fail to start");
 	}
 
-	RGFW_LOAD_LIBRARY(RGFW_dwm_dll, "dwmapi.dll");
+	RGFW_dwm_dll = LoadLibraryA("dwmapi.dll");
 	if (RGFW_dwm_dll) {
 		RGFW_PROC_DEF(RGFW_dwm_dll, DwmEnableBlurBehindWindow);
 		RGFW_PROC_DEF(RGFW_dwm_dll, DwmSetWindowAttribute);
@@ -12413,7 +12421,7 @@ i32 RGFW_initPlatform(const char* className, RGFW_initFlags flags) {
 		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load dwmapi.dll window blur setting darkmode will fail");
 	}
 
-	RGFW_LOAD_LIBRARY(RGFW_Shcore_dll, "shcore.dll");
+	RGFW_Shcore_dll = LoadLibraryA("shcore.dll");
 	if (RGFW_Shcore_dll) {
 		RGFW_PROC_DEF(RGFW_Shcore_dll, GetDpiForMonitor);
 	} else {
@@ -13252,6 +13260,7 @@ void RGFW_window_flash(RGFW_window* win, RGFW_flashRequest request) {
 #define RGFW_FREE_LIBRARY(x) if (x != NULL) FreeLibrary(x); x = NULL;
 void RGFW_deinitPlatform(void) {
 	RGFW_FREE_LIBRARY(RGFW_Shcore_dll);
+	RGFW_FREE_LIBRARY(RGFW_dwm_dll);
 
 	if (RGFW_winmm_dll) {
 		if (timeEndPeriod) timeEndPeriod(1);
