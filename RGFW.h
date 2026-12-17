@@ -6523,18 +6523,7 @@ void RGFW_waitForEvent(i32 waitMS) {
 			}
 		}
 
-		/* send any pending requests to the compositor */
-		while (wl_display_flush(_RGFW->wl_display) == -1) {
-
-			/* queue is full dispatch them */
-			if (errno == EAGAIN) {
-				if (wl_display_dispatch_pending(_RGFW->wl_display) == -1) {
-					return;
-				}
-			} else {
-				return;
-			}
-		}
+		if (RGFW_wl_display_flush() == RGFW_FALSE) return;
 		#endif
 	} else {
 		#ifdef RGFW_X11
@@ -9623,6 +9612,24 @@ struct wl_surface* RGFW_window_getWindow_Wayland(RGFW_window* win) { return win-
 
 void RGFW_toggleWaylandMaximized(RGFW_window* win, RGFW_bool maximized);
 
+RGFWDEF RGFW_bool RGFW_wl_display_flush(void);
+RGFW_bool RGFW_wl_display_flush(void) {
+	/* send any pending requests to the compositor */
+	while (wl_display_flush(_RGFW->wl_display) == -1) {
+
+		/* queue is full dispatch them */
+		if (errno == EAGAIN) {
+			if (wl_display_dispatch_pending(_RGFW->wl_display) == -1) {
+				return RGFW_FALSE ;
+			}
+		} else {
+			return RGFW_FALSE;
+		}
+	}
+
+	return RGFW_TRUE;
+}
+
 static void RGFW_wl_libdecor_configure(struct RGFW_libdecor_frame* frame,
 		struct RGFW_libdecor_configuration* configuration, void* user_data) {
 	RGFW_window* win = (RGFW_window*)user_data;
@@ -10999,7 +11006,7 @@ void RGFW_FUNC(RGFW_pollEvents) (void) {
 
 	/* send buffered requests to the compositor */
 	/* if the socket is full (EAGAIN), the next call sends the rest */
-	wl_display_flush(_RGFW->wl_display);
+	if (RGFW_wl_display_flush() == RGFW_FALSE) return;
 
 	/* read the events the socket holds now, without waiting */
 	struct pollfd fds;
@@ -12924,7 +12931,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
 		_RGFW->monitors.primary = node;
 	}
-	
+
 	return RGFW_TRUE;
 }
 
@@ -12934,7 +12941,7 @@ void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW* dd) {
 	RGFW_monitorNode* node = RGFW_monitors_add(NULL);
 	wcscpy(node->adapterName, adapter->DeviceName);
 
-	if (RGFW_win32_initMonitor(adapter, node) == RGFW_FALSE) {	
+	if (RGFW_win32_initMonitor(adapter, node) == RGFW_FALSE) {
 		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "failed to create a monitor");
 		RGFW_monitors_remove(node, prev);
 		return;
