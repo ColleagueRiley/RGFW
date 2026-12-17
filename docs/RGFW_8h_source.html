@@ -5210,7 +5210,7 @@ $(function() {
 <div class="line"><a id="l06550" name="l06550"></a><span class="lineno"> 6550</span>    <span class="keywordflow">if</span> (<a class="code hl_function" href="RGFW_8h.html#a24619dbe4e6b92e471e02dbfde2e7d42">RGFW_usingWayland</a>()) {</div>
 <div class="line"><a id="l06551" name="l06551"></a><span class="lineno"> 6551</span><span class="preprocessor">        #ifdef RGFW_WAYLAND</span></div>
 <div class="line"><a id="l06552" name="l06552"></a><span class="lineno"> 6552</span>        <span class="keywordflow">while</span> (wl_display_dispatch_pending(_RGFW-&gt;wl_display) == 0) {</div>
-<div class="line"><a id="l06553" name="l06553"></a><span class="lineno"> 6553</span>            <span class="keywordflow">if</span> (poll(fds, 2, waitMS) &lt;= 0 || (fds[1].revents &amp; POLLIN)) {</div>
+<div class="line"><a id="l06553" name="l06553"></a><span class="lineno"> 6553</span>            <span class="keywordflow">if</span> (poll(fds, 1, waitMS) &lt;= 0) {</div>
 <div class="line"><a id="l06554" name="l06554"></a><span class="lineno"> 6554</span>                wl_display_cancel_read(_RGFW-&gt;wl_display);</div>
 <div class="line"><a id="l06555" name="l06555"></a><span class="lineno"> 6555</span>                <span class="keywordflow">break</span>;</div>
 <div class="line"><a id="l06556" name="l06556"></a><span class="lineno"> 6556</span>            } <span class="keywordflow">else</span> {</div>
@@ -5231,7 +5231,7 @@ $(function() {
 <div class="line"><a id="l06571" name="l06571"></a><span class="lineno"> 6571</span>    } <span class="keywordflow">else</span> {</div>
 <div class="line"><a id="l06572" name="l06572"></a><span class="lineno"> 6572</span><span class="preprocessor">        #ifdef RGFW_X11</span></div>
 <div class="line"><a id="l06573" name="l06573"></a><span class="lineno"> 6573</span>        <span class="keywordflow">while</span> (<a class="code hl_define" href="XDL_8h.html#a499650608c63f1253497f8e698962fba">XPending</a>(_RGFW-&gt;display) == 0) {</div>
-<div class="line"><a id="l06574" name="l06574"></a><span class="lineno"> 6574</span>            <span class="keywordflow">if</span> (poll(fds, 2, waitMS) &lt;= 0 || (fds[1].revents &amp; POLLIN))</div>
+<div class="line"><a id="l06574" name="l06574"></a><span class="lineno"> 6574</span>            <span class="keywordflow">if</span> (poll(fds, 1, waitMS) &lt;= 0)</div>
 <div class="line"><a id="l06575" name="l06575"></a><span class="lineno"> 6575</span>                <span class="keywordflow">break</span>;</div>
 <div class="line"><a id="l06576" name="l06576"></a><span class="lineno"> 6576</span> </div>
 <div class="line"><a id="l06577" name="l06577"></a><span class="lineno"> 6577</span>            <span class="keywordflow">if</span> (waitMS != RGFW_eventWaitNext) {</div>
