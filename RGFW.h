@@ -3662,6 +3662,9 @@ void RGFW_unloadVulkan(void) { }
 RGFWDEF RGFW_bool RGFW_XCreateWindow (XVisualInfo visual, const char* name, RGFW_windowFlags flags, RGFW_window* win);
 RGFWDEF char* RGFW_XGetWindowName(Window window);
 #endif
+#ifdef RGFW_WAYLAND
+RGFWDEF RGFW_bool RGFW_wl_display_flush(void);
+#endif
 #ifdef RGFW_MACOS
 RGFWDEF void RGFW_osx_initView(RGFW_window* win, void* view);
 
@@ -9612,7 +9615,6 @@ struct wl_surface* RGFW_window_getWindow_Wayland(RGFW_window* win) { return win-
 
 void RGFW_toggleWaylandMaximized(RGFW_window* win, RGFW_bool maximized);
 
-RGFWDEF RGFW_bool RGFW_wl_display_flush(void);
 RGFW_bool RGFW_wl_display_flush(void) {
 	/* send any pending requests to the compositor */
 	while (wl_display_flush(_RGFW->wl_display) == -1) {
