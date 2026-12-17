@@ -8597,12 +8597,20 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 		_RGFW->unixClipboard = NULL;
 	}
 
+	if (data->data == NULL || data->length == 0) {
+		_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer));
+		_RGFW->unixClipboard->data = (const char*)NULL;
+		_RGFW->unixClipboard->type = RGFW_dataText;
+		_RGFW->unixClipboard->length = 0;
+		return RGFW_TRUE;
+	}
+
 	size_t length = data->length;
-	if (data->data[data->length - 1] != '\0') {
+	if (data->length == 0 || data->data[data->length - 1] != '\0') {
 		length += 1;
 	}
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
 	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
@@ -10318,7 +10326,7 @@ static void RGFW_wl_data_device_selection(void *data, struct wl_data_device *wl_
 
   if (_RGFW->unixClipboard != NULL) RGFW_FREE(_RGFW->unixClipboard);
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + (size_t)n);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
 	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
@@ -11288,11 +11296,11 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard) (const RGFW_dataTransfer* data) {
 	}
 
 	// set the contents
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
-	RGFW_ASSERT(_RGFW->unixClipboard!= NULL);
-
 	size_t length = data->length;
-	if (data->data[length - 1] != '\0') length += 1;
+	if (length == 0 || data->data[length - 1] != '\0') length += 1;
+
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
+	RGFW_ASSERT(_RGFW->unixClipboard!= NULL);
 
 	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, data->data, data->length);
