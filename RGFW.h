@@ -3556,8 +3556,11 @@ struct RGFW_info {
 
 #ifdef RGFW_IMPLEMENTATION
 
-#ifndef RGFW_NO_MATH
-#include <math.h>
+#ifndef RGFW_POWF
+	#ifndef RGFW_NO_MATH
+		#include <math.h>
+		#define RGFW_POWF powf
+	#endif
 #endif
 
 #if defined(RGFW_MACOS) || defined(RGFW_UNIX)
@@ -5183,8 +5186,8 @@ RGFW_bool RGFW_monitor_setGammaPtr(RGFW_monitor* monitor, float gamma, u16* ptr,
 	size_t i;
     for (i = 0;  i < count;  i++) {
         float value = (float)i / (float) (count - 1);
-		#ifndef RGFW_NO_MATH
-			value = powf(value, 1.f / gamma) * 65535.f + 0.5f;
+		#ifdef RGFW_POWF
+			value = RGFW_POWF(value, 1.f / gamma) * 65535.f + 0.5f;
 		#endif
         value = RGFW_MIN(value, 65535.f);
 
