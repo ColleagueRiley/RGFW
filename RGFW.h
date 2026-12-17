@@ -14499,8 +14499,9 @@ static void RGFW__osxMouseEntered(id self, SEL _cmd, id event) {
     object_getInstanceVariable(self, "RGFW_window", (void**)&win);
     if (win == NULL) return;
 
+	NSRect content = ((NSRect(*)(id, SEL))abi_objc_msgSend_stret)((id)win->src.view, sel_registerName("frame"));
     NSPoint p = ((NSPoint(*)(id, SEL))objc_msgSend)(event, sel_registerName("locationInWindow"));
-    RGFW_mouseNotifyCallback(win, (i32)p.x, (i32)(win->h - p.y), 1);
+    RGFW_mouseNotifyCallback(win, (i32)p.x, (content.size.height - p.y), 1);
 }
 
 static void RGFW__osxMouseExited(id self, SEL _cmd, id event) {
