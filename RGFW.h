@@ -426,7 +426,6 @@ RGFW_STATIC_ASSERT(size16, sizeof(i16) == 2)
 		#define RGFW_VK_SURFACE ((RGFW_usingWayland()) ? ("VK_KHR_wayland_surface") : ("VK_KHR_xlib_surface"))
 	#elif defined(RGFW_WAYLAND)
 		#define VK_USE_PLATFORM_WAYLAND_KHR
-		#define VK_USE_PLATFORM_XLIB_KHR
 		#define RGFW_VK_SURFACE "VK_KHR_wayland_surface"
 	#elif defined(RGFW_X11)
 		#define VK_USE_PLATFORM_XLIB_KHR
@@ -511,7 +510,7 @@ typedef struct RGFW_gammaRamp {
 
 /*! @brief monitor mode data | can be changed by the user (with functions)*/
 typedef struct RGFW_monitorMode {
-	i32 w, h; /*!< monitor workarea size */
+	i32 w, h; /*!< monitor size */
 	float refreshRate; /*!< monitor refresh rate */
 	u8 red, blue, green; /*!< sizeof rgb values */
 	void* src; /*!< source API mode */
@@ -522,7 +521,7 @@ typedef struct RGFW_monitorNode RGFW_monitorNode;
 
 /*! @brief structure for monitor data */
 typedef struct RGFW_monitor {
-	i32 x, y; /*!< x - y of the monitor workarea */
+	i32 x, y; /*!< x - y of the monitor */
 	char name[128]; /*!< monitor name */
 	float scaleX, scaleY; /*!< monitor content scale */
 	float pixelRatio; /*!< pixel ratio for monitor (1.0 for regular, 2.0 for hiDPI)  */
@@ -671,7 +670,7 @@ typedef RGFW_ENUM(u8, RGFW_key) {
 	RGFW_keyWorld1,
     RGFW_keyWorld2,
 	RGFW_keyCount,
-    RGFW_keyFinal = 256, /* padding for alignment ~(175 by default) */
+    RGFW_keyFinal = 256, /* padding for alignment */
 	RGFW_keyFirst = RGFW_keySpace
 };
 
@@ -1279,7 +1278,7 @@ RGFWDEF RGFW_mouse* RGFW_createMouse(u8* data, i32 w, i32 h, RGFW_format format)
 
 /**!
  * @brief create a standard mouse icon
- * @param mouse The standard cursor type (see RGFW_MOUSE enum).
+ * @param mouse The standard cursor type (see RGFW_mouseIcon enum).
  * @return A pointer to the newly loaded RGFW_mouse structure.
 */
 RGFWDEF RGFW_mouse* RGFW_createMouseStandard(RGFW_mouseIcon mouse);
@@ -3557,8 +3556,11 @@ struct RGFW_info {
 
 #ifdef RGFW_IMPLEMENTATION
 
-#ifndef RGFW_NO_MATH
-#include <math.h>
+#ifndef RGFW_POWF
+	#ifndef RGFW_NO_MATH
+		#include <math.h>
+		#define RGFW_POWF powf
+	#endif
 #endif
 
 #if defined(RGFW_MACOS) || defined(RGFW_UNIX)
@@ -3693,7 +3695,8 @@ const RGFW_dataTransfer* RGFW_readClipboard(RGFW_dataTransferType requestedType)
 	RGFW_ASSERT(cont_data != NULL);
 
 	RGFW_dataTransfer* data = (RGFW_dataTransfer*)(void*)cont_data;
-	ret = RGFW_readClipboardPtr(requestedType, (u8*)&cont_data[sizeof(RGFW_dataTransfer) - 1], data_check.length, data);
+
+	ret = RGFW_readClipboardPtr(requestedType, (u8*)&cont_data[sizeof(RGFW_dataTransfer)], data_check.length, data);
 
 	if (ret == RGFW_FALSE || data->length == 0) {
 		RGFW_FREE(cont_data);
@@ -4351,7 +4354,9 @@ void RGFW_deinit_ptr(RGFW_info* info) {
 RGFW_window* RGFW_createWindow(const char* name, i32 x, i32 y, i32 w, i32 h, RGFW_windowFlags flags) {
 	RGFW_window* win = (RGFW_window*)RGFW_ALLOC(sizeof(RGFW_window));
 	RGFW_ASSERT(win != NULL);
-    return RGFW_createWindowPtr(name, x, y, w, h, flags, win);
+	RGFW_window* ret = RGFW_createWindowPtr(name, x, y, w, h, flags, win);
+	if (ret == NULL) RGFW_FREE(win);
+	return ret;
 }
 
 void RGFW_window_close(RGFW_window* win) {
@@ -4379,15 +4384,6 @@ RGFW_window* RGFW_createWindowPtr(const char* name, i32 x, i32 y, i32 w, i32 h, 
 #endif
 
 	RGFW_MEMZERO(win, sizeof(RGFW_window));
-	_RGFW->windowCount++;
-
-	/* rect based the requested flags */
-	if (_RGFW->root == NULL) {
-		RGFW_setRootWindow(win);
-		_RGFW->cur = _RGFW->root;
-	} else {
-		_RGFW->cur->next = win;
-	}
 
 	RGFW_windowFlags reservedFlags = flags & (RGFW_windowScaleToMonitor | RGFW_windowFullscreenExclusive | RGFW_windowFullscreenBorderless);
 
@@ -4405,6 +4401,15 @@ RGFW_window* RGFW_createWindowPtr(const char* name, i32 x, i32 y, i32 w, i32 h, 
 	if (ret == NULL) {
 		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "failed to create a window");
 		return NULL;
+	}
+
+	/* the window list only holds created windows */
+	_RGFW->windowCount++;
+	if (_RGFW->root == NULL) {
+		RGFW_setRootWindow(win);
+		_RGFW->cur = _RGFW->root;
+	} else {
+		_RGFW->cur->next = win;
 	}
 
 #ifdef RGFW_OPENGL
@@ -4960,11 +4965,12 @@ RGFW_monitorNode* RGFW_monitors_add(const RGFW_monitor* mon) {
 			if (_RGFW->monitors.freeList.head == NULL) {
 				_RGFW->monitors.freeList.cur = NULL;
 			}
-		} else
-	#elif !defined(RGFW_NO_ALLOCATE_MONITORS)
-	{
-		node = (RGFW_monitorNode*)RGFW_ALLOC(sizeof(RGFW_monitorNode));
-	}
+		}
+	#endif
+	#ifndef RGFW_NO_ALLOCATE_MONITORS
+		if (node == NULL) {
+			node = (RGFW_monitorNode*)RGFW_ALLOC(sizeof(RGFW_monitorNode));
+		}
 	#endif
 
 	if (node == NULL) return NULL;
@@ -4999,6 +5005,18 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 		_RGFW->monitors.list.head = node->next;
 	}
 
+	if (node == _RGFW->monitors.primary) { /* set the primary monitor to the head monitor temporarily to avoid invalidating the primary monitor */
+		_RGFW->monitors.primary = _RGFW->monitors.list.head;
+	}
+
+	if (_RGFW->monitors.list.cur == node) {
+		_RGFW->monitors.list.cur = (prev == node) ? NULL : prev;
+	}
+
+	if (_RGFW->monitors.list.head == NULL && _RGFW->monitors.list.cur != NULL) {
+		_RGFW->monitors.list.head = _RGFW->monitors.list.cur;
+	}
+
 	node->next = NULL;
 
 	#if (RGFW_PREALLOCATED_MONITORS)
@@ -5012,22 +5030,26 @@ void RGFW_monitors_remove(RGFW_monitorNode* node, RGFW_monitorNode* prev) {
 		}
 
 		_RGFW->monitors.freeList.cur = node;
-	} else
-	{
-	#elif !defined(RGFW_NO_ALLOCATE_MONITORS)
+		return; /* return here is needed otherwise preallocated monitor could be freed */
+	}
+	#endif
+	#ifndef RGFW_NO_ALLOCATE_MONITORS
 		RGFW_FREE(node);
 	#endif
-	}
 }
 
 void RGFW_monitors_refresh(void) {
-	RGFW_monitorNode* prev = _RGFW->monitors.list.head;
-	for (RGFW_monitorNode* node = _RGFW->monitors.list.head; node; node = node->next) {
-		if (node->disconnected == RGFW_FALSE) continue;
+	RGFW_monitorNode* prev = NULL;
+	RGFW_monitorNode* node = _RGFW->monitors.list.head;
+	while (node) {
+		RGFW_monitorNode* next = node->next;
+		if (node->disconnected == RGFW_TRUE) {
+			RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_FALSE);
+			RGFW_monitors_remove(node, prev);
+		}
 
-		RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_FALSE);
-		RGFW_monitors_remove(node, prev);
 		prev = node;
+		node = next;
 	}
 }
 
@@ -5164,8 +5186,8 @@ RGFW_bool RGFW_monitor_setGammaPtr(RGFW_monitor* monitor, float gamma, u16* ptr,
 	size_t i;
     for (i = 0;  i < count;  i++) {
         float value = (float)i / (float) (count - 1);
-		#ifndef RGFW_NO_MATH
-			value = powf(value, 1.f / gamma) * 65535.f + 0.5f;
+		#ifdef RGFW_POWF
+			value = RGFW_POWF(value, 1.f / gamma) * 65535.f + 0.5f;
 		#endif
         value = RGFW_MIN(value, 65535.f);
 
@@ -6449,11 +6471,10 @@ This is where OS specific stuff starts
 
 #ifdef RGFW_UNIX
 
-#define RGFW_LOAD_LIBRARY(x, lib) if (x == NULL) x = dlopen(lib, RTLD_LAZY | RTLD_LOCAL)
-#define RGFW_FREE_LIBRARY(x) if (x != NULL) dlclose(x); x = NULL;
 #define RGFW_PROC_DEF(proc, name) if (name##SRC == NULL && proc != NULL) { \
 	void* ptr = dlsym(proc, #name); \
 	if (ptr != NULL) RGFW_MEMCPY(&name##SRC, &ptr, sizeof(PFN_##name)); \
+	else RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load function " #name); \
 }
 
 #include <fcntl.h>
@@ -6543,11 +6564,12 @@ void RGFW_waitForEvent(i32 waitMS) {
 	}
 
 
+	const i32 timeoutMS = waitMS;
 	u64 start = RGFW_unix_getTimeNS();
 	if (RGFW_usingWayland()) {
 		#ifdef RGFW_WAYLAND
 		while (wl_display_dispatch_pending(_RGFW->wl_display) == 0) {
-			if (poll(fds, 1, waitMS) <= 0) {
+			if (poll(fds, 2, waitMS) <= 0 || (fds[1].revents & POLLIN)) {
 				wl_display_cancel_read(_RGFW->wl_display);
 				break;
 			} else {
@@ -6555,8 +6577,12 @@ void RGFW_waitForEvent(i32 waitMS) {
 					return;
 			}
 
-			if (waitMS != RGFW_eventWaitNext) {
-				waitMS -= (i32)(RGFW_unix_getTimeNS() - start) / (i32)1e+6;
+			if (timeoutMS > 0) {
+				const u64 elapsedMS = (RGFW_unix_getTimeNS() - start) / 1000000;
+				if (elapsedMS >= (u64)timeoutMS)
+					break;
+
+				waitMS = timeoutMS - (i32)elapsedMS;
 			}
 		}
 
@@ -6568,11 +6594,15 @@ void RGFW_waitForEvent(i32 waitMS) {
 	} else {
 		#ifdef RGFW_X11
 		while (XPending(_RGFW->display) == 0) {
-			if (poll(fds, 1, waitMS) <= 0)
+			if (poll(fds, 2, waitMS) <= 0 || (fds[1].revents & POLLIN))
 				break;
 
-			if (waitMS != RGFW_eventWaitNext) {
-				waitMS -= (i32)(RGFW_unix_getTimeNS() - start) / (i32)1e+6;
+			if (timeoutMS > 0) {
+				const u64 elapsedMS = (RGFW_unix_getTimeNS() - start) / 1000000;
+				if (elapsedMS >= (u64)timeoutMS)
+					break;
+
+				waitMS = timeoutMS - (i32)elapsedMS;
 			}
 		}
 		#endif
@@ -6846,19 +6876,11 @@ void RGFW_unix_parseURI(RGFW_window* win, char* data) {
 		if (line[0] == '#')
 			continue;
 
-		char* l;
-		for (l = line; 1; l++) {
-			if ((l - line) > 7)
-				break;
-			else if (*l != prefix[(l - line)])
-				break;
-			else if (*l == '\0' && prefix[(l - line)] == '\0') {
-				line += 7;
-				while (*line != '/')
-					line++;
-				break;
-			} else if (*l == '\0')
-				break;
+		if (RGFW_STRNCMP(line, prefix, 7) == 0) {
+			line += 7;
+			/* skip the host part of file://host/path */
+			while (*line != '\0' && *line != '/')
+				line++;
 		}
 
 		size_t len = RGFW_unix_stringlen(line);
@@ -6874,10 +6896,6 @@ void RGFW_unix_parseURI(RGFW_window* win, char* data) {
 				path[index] = (char) RGFW_STRTOL(digits, NULL, 16);
 				line += 2;
 			} else {
-				if (index >= len) {
-					break;
-				}
-
 				path[index] = *line;
 			}
 
@@ -6885,8 +6903,8 @@ void RGFW_unix_parseURI(RGFW_window* win, char* data) {
 			line++;
 		}
 
-		path[len] = '\0';
-		RGFW_dataDropCallback(win, (const char*)path, len + 1, RGFW_dataFile);
+		path[index] = '\0';
+		RGFW_dataDropCallback(win, (const char*)path, index + 1, RGFW_dataFile);
 		RGFW_FREE(path);
 	}
 }
@@ -8542,23 +8560,24 @@ RGFW_bool RGFW_FUNC(RGFW_readClipboardPtr) (RGFW_dataTransferType requestedType,
 		break;
 	}
 
-	XGetWindowProperty(event.xselection.display, event.xselection.requestor,
+	if (XGetWindowProperty(event.xselection.display, event.xselection.requestor,
 			event.xselection.property, 0L, (~0L), 0, AnyPropertyType, &target,
-			&format, &size, &N, (u8**) &data);
+			&format, &size, &N, (u8**) &data) != Success || data == NULL)
+		return RGFW_FALSE;
 
 	RGFW_bool ret = RGFW_TRUE;
 
 	size_t length = size;
-	if (data[size - 1] != '\0') length += 1;
+	if (size == 0 || data[size - 1] != '\0') length += 1;
 
-	if (size > capacity && buffer != NULL)
+	if (length > capacity && buffer != NULL)
 		ret = RGFW_FALSE;
 	else if ((target == _RGFW->UTF8_STRING || target == XA_STRING) && buffer != NULL) {
 		RGFW_MEMCPY(buffer, data, size);
 		buffer[length - 1] = '\0';
-
-		XFree(data);
 	} else if (buffer != NULL) ret = RGFW_FALSE;
+
+	XFree(data);
 
 	XDeleteProperty(event.xselection.display, event.xselection.requestor, event.xselection.property);
 
@@ -8605,15 +8624,23 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard)(const RGFW_dataTransfer* data) {
 		_RGFW->unixClipboard = NULL;
 	}
 
+	if (data->data == NULL || data->length == 0) {
+		_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer));
+		_RGFW->unixClipboard->data = (const char*)NULL;
+		_RGFW->unixClipboard->type = RGFW_dataText;
+		_RGFW->unixClipboard->length = 0;
+		return RGFW_TRUE;
+	}
+
 	size_t length = data->length;
-	if (data->data[data->length - 1] != '\0') {
+	if (data->length == 0 || data->data[data->length - 1] != '\0') {
 		length += 1;
 	}
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, data->data, data->length);
 	data_ptr[length - 1] = '\0';
 
@@ -9357,17 +9384,15 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 	if (_RGFW->display == NULL) return -1;
 
 	#define RGFW_LOAD_ATOM(name)  _RGFW->name = XInternAtom(_RGFW->display, #name, False)
-    RGFW_LOAD_ATOM(_NET_CURRENT_DESKTOP);
+	RGFW_LOAD_ATOM(_NET_CURRENT_DESKTOP);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_VERT);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_HORZ);
 	RGFW_LOAD_ATOM(_NET_WM_BYPASS_COMPOSITOR);
 	RGFW_LOAD_ATOM(_NET_WM_STATE);
-	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_VERT);
-	RGFW_LOAD_ATOM(_NET_WM_STATE_MAXIMIZED_HORZ);
 	RGFW_LOAD_ATOM(_MOTIF_WM_HINTS);
 	RGFW_LOAD_ATOM(WM_DELETE_WINDOW);
 	RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST_COUNTER);
-    RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST);
+	RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST);
 	RGFW_LOAD_ATOM(ATOM_PAIR);
 	RGFW_LOAD_ATOM(MULTIPLE);
 	RGFW_LOAD_ATOM(TARGETS);
@@ -9383,20 +9408,14 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 	RGFW_LOAD_ATOM(XdndDrop);
 	RGFW_LOAD_ATOM(XdndFinished);
 	RGFW_LOAD_ATOM(XdndActionCopy);
-	RGFW_LOAD_ATOM(_NET_WM_SYNC_REQUEST);
 	RGFW_LOAD_ATOM(WM_PROTOCOLS);
 	RGFW_LOAD_ATOM(WM_STATE);
-	RGFW_LOAD_ATOM(_NET_WM_STATE);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_FULLSCREEN);
 	RGFW_LOAD_ATOM(_NET_WM_STATE_ABOVE);
 	RGFW_LOAD_ATOM(NET_WM_WINDOW_OPACITY);
-	RGFW_LOAD_ATOM(_NET_WM_STATE);
-	RGFW_LOAD_ATOM(_NET_WM_STATE_ABOVE);
 	RGFW_LOAD_ATOM(_NET_WM_NAME);
 	RGFW_LOAD_ATOM(_NET_WM_ICON);
-	RGFW_LOAD_ATOM(UTF8_STRING);
 	RGFW_LOAD_ATOM(XSEL_DATA);
-	RGFW_LOAD_ATOM(UTF8_STRING);
 	RGFW_LOAD_ATOM(CLIPBOARD);
 	RGFW_LOAD_ATOM(CLIPBOARD_MANAGER);
 	_RGFW->XtextUriList = XInternAtom(_RGFW->display, "text/uri-list", False);
@@ -9416,11 +9435,11 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 
 	#if !defined(RGFW_NO_X11_CURSOR) && !defined(RGFW_NO_X11_CURSOR_PRELOAD)
 	#if defined(__CYGWIN__)
-				RGFW_LOAD_LIBRARY(X11Cursorhandle, "libXcursor-1.so");
+				X11Cursorhandle = dlopen("libXcursor-1.so", RTLD_LAZY | RTLD_LOCAL);
 	#elif defined(__OpenBSD__) || defined(__NetBSD__)
-				RGFW_LOAD_LIBRARY(X11Cursorhandle, "libXcursor.so");
+				X11Cursorhandle = dlopen("libXcursor.so", RTLD_LAZY | RTLD_LOCAL);
 	#else
-				RGFW_LOAD_LIBRARY(X11Cursorhandle, "libXcursor.so.1");
+				X11Cursorhandle = dlopen("libXcursor.so.1", RTLD_LAZY | RTLD_LOCAL);
 	#endif
 		RGFW_PROC_DEF(X11Cursorhandle, XcursorImageCreate);
 		RGFW_PROC_DEF(X11Cursorhandle, XcursorImageDestroy);
@@ -9429,22 +9448,22 @@ i32 RGFW_initPlatform_X11(const char* className, RGFW_initFlags flags) {
 
 	#if !defined(RGFW_NO_X11_XI_PRELOAD)
 	#if defined(__CYGWIN__)
-			RGFW_LOAD_LIBRARY(X11Xihandle, "libXi-6.so");
+			X11Xihandle = dlopen("libXi-6.so", RTLD_LAZY | RTLD_LOCAL);
 	#elif defined(__OpenBSD__) || defined(__NetBSD__)
-			RGFW_LOAD_LIBRARY(X11Xihandle, "libXi.so");
+			X11Xihandle = dlopen("libXi.so", RTLD_LAZY | RTLD_LOCAL);
 	#else
-			RGFW_LOAD_LIBRARY(X11Xihandle, "libXi.so.6");
+			X11Xihandle = dlopen("libXi.so.6", RTLD_LAZY | RTLD_LOCAL);
 	#endif
 			RGFW_PROC_DEF(X11Xihandle, XISelectEvents);
 	#endif
 
 	#if !defined(RGFW_NO_X11_EXT_PRELOAD)
 	#if defined(__CYGWIN__)
-			RGFW_LOAD_LIBRARY(X11XEXThandle, "libXext-6.so");
+			X11XEXThandle, "libXext-6.so");
 	#elif defined(__OpenBSD__) || defined(__NetBSD__)
-	        RGFW_LOAD_LIBRARY(X11XEXThandle, "libXext.so");
+	        X11XEXThandle = dlopen("libXext.so", RTLD_LAZY | RTLD_LOCAL);
 	#else
-			RGFW_LOAD_LIBRARY(X11XEXThandle, "libXext.so.6");
+			X11XEXThandle = dlopen("libXext.so.6", RTLD_LAZY | RTLD_LOCAL);
 	#endif
 			RGFW_PROC_DEF(X11XEXThandle, XSyncCreateCounter);
 			RGFW_PROC_DEF(X11XEXThandle, XSyncIntToValue);
@@ -9534,6 +9553,8 @@ void RGFW_deinitPlatform_X11(void) {
 	if (_RGFW->display)
 	    XCloseDisplay(_RGFW->display); /*!< kill connection to the x server */
 	_RGFW->display = NULL;
+
+	#define RGFW_FREE_LIBRARY(x) if (x != NULL) dlclose(x); x = NULL;
 
     #if !defined(RGFW_NO_X11_CURSOR_PRELOAD) && !defined(RGFW_NO_X11_CURSOR)
         RGFW_FREE_LIBRARY(X11Cursorhandle);
@@ -10334,10 +10355,10 @@ static void RGFW_wl_data_device_selection(void *data, struct wl_data_device *wl_
 
   if (_RGFW->unixClipboard != NULL) RGFW_FREE(_RGFW->unixClipboard);
 
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + (size_t)n);
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard != NULL);
 
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, buf, (size_t)n);
 	data_ptr[length - 1] = '\0';
 
@@ -10457,7 +10478,7 @@ static int RGFW_wl_create_shm_file(off_t size) {
 
 RGFWDEF void RGFW_loadLibDecor(void);
 void RGFW_loadLibDecor(void) {
-	RGFW_LOAD_LIBRARY(_RGFW->libdecorHandle, "libdecor-0.so.0");
+	_RGFW->libdecorHandle = dlopen("libdecor-0.so.0", RTLD_LAZY | RTLD_LOCAL);
 	if (_RGFW->libdecorHandle == NULL) return;
 
 	#define RGFW_LIBDECOR_DEF(name) { \
@@ -10607,7 +10628,10 @@ void RGFW_deinitPlatform_Wayland(void) {
 		_RGFW->decorContext = NULL;
 	}
 
-    RGFW_FREE_LIBRARY(_RGFW->libdecorHandle);
+	if (_RGFW->libdecorHandle != NULL) {
+		dlclose(_RGFW->libdecorHandle);
+		_RGFW->libdecorHandle = NULL;
+	}
 
 	if (_RGFW->data_device_manager) {
 		wl_data_device_manager_destroy(_RGFW->data_device_manager);
@@ -11304,13 +11328,13 @@ RGFW_bool RGFW_FUNC(RGFW_writeClipboard) (const RGFW_dataTransfer* data) {
 	}
 
 	// set the contents
-	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + data->length);
+	size_t length = data->length;
+	if (length == 0 || data->data[length - 1] != '\0') length += 1;
+
+	_RGFW->unixClipboard = (RGFW_dataTransfer*)RGFW_ALLOC(sizeof(RGFW_dataTransfer) + length);
 	RGFW_ASSERT(_RGFW->unixClipboard!= NULL);
 
-	size_t length = data->length;
-	if (data->data[length - 1] != '\0') length += 1;
-
-	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer) - 1];
+	char* data_ptr = &((char*)(void*)_RGFW->unixClipboard)[sizeof(RGFW_dataTransfer)];
 	RGFW_MEMCPY(data_ptr, data->data, data->length);
 	data_ptr[length - 1] = '\0';
 
@@ -11582,11 +11606,10 @@ WGPUSurface RGFW_FUNC(RGFW_window_createSurface_WebGPU) (RGFW_window* window, WG
 #define WM_DPICHANGED       0x02E0
 #endif
 
-#define RGFW_LOAD_LIBRARY(x, lib) if (x == NULL) { x = LoadLibraryA(lib); RGFW_ASSERT(x != NULL); }
 #define RGFW_PROC_DEF(proc, name) if (name##SRC == NULL && proc != NULL) { \
                                         name##SRC = (PFN_##name)(RGFW_proc)GetProcAddress((proc), (#name)); \
-                                        RGFW_ASSERT(name##SRC != NULL); \
-                                    }
+										if (name##SRC == NULL) RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load function " #name); \
+									}
 
 HMODULE RGFW_Shcore_dll = NULL;
 typedef HRESULT (WINAPI *PFN_GetDpiForMonitor)(HMONITOR,MONITOR_DPI_TYPE,UINT*,UINT*);
@@ -11737,7 +11760,12 @@ RGFW_bool RGFW_loadGL(void) {
 		return RGFW_TRUE;
 	}
 
-	RGFW_LOAD_LIBRARY(_RGFW->nativeGL_handle, "opengl32.dll");
+	_RGFW->nativeGL_handle = LoadLibraryA("opengl32.dll");
+	if (_RGFW->nativeGL_handle == NULL) {
+        RGFW_debugCallback(RGFW_typeError, RGFW_errOpenGLContext,  "Failed to load OpenGL dll");
+		return RGFW_FALSE;
+	}
+
 	_RGFW->glGetProcAddress = (RGFW_proc(*)(const char*))(RGFW_proc)GetProcAddress((HMODULE)_RGFW->nativeGL_handle, "wglGetProcAddress");
 	RGFW_ASSERT(_RGFW->glGetProcAddress);
 
@@ -11822,8 +11850,9 @@ RGFW_bool RGFW_win32_getDarkModeState(void) {
 RGFWDEF void RGFW_win32_makeWindowDarkMode(RGFW_window* win, RGFW_bool state);
 void RGFW_win32_makeWindowDarkMode(RGFW_window* win, RGFW_bool state) {
 	BOOL value = (state == RGFW_TRUE) ? TRUE : FALSE;
-	if (RGFW_dwm_dll && DwmSetWindowAttributeSRC)
+	if (RGFW_dwm_dll && DwmSetWindowAttributeSRC) {
 		DwmSetWindowAttributeSRC(win->src.window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &value, sizeof(value));
+	}
 }
 
 LRESULT CALLBACK WndProcW(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -12398,24 +12427,30 @@ i32 RGFW_initPlatform(const char* className, RGFW_initFlags flags) {
 		SetProcessDPIAware();
 	#endif
 
-	RGFW_LOAD_LIBRARY(RGFW_winmm_dll, "winmm.dll");
+	RGFW_winmm_dll = LoadLibraryA("winmm.dll");
 	if (RGFW_winmm_dll) {
 		RGFW_PROC_DEF(RGFW_winmm_dll, timeBeginPeriod);
 		RGFW_PROC_DEF(RGFW_winmm_dll, timeEndPeriod);
 		if (timeBeginPeriod) {
 			timeBeginPeriod(1);
 		}
+	} else {
+		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load winmm.dll timing functions will fail to start");
 	}
 
-	RGFW_LOAD_LIBRARY(RGFW_dwm_dll, "dwmapi.dll");
+	RGFW_dwm_dll = LoadLibraryA("dwmapi.dll");
 	if (RGFW_dwm_dll) {
 		RGFW_PROC_DEF(RGFW_dwm_dll, DwmEnableBlurBehindWindow);
 		RGFW_PROC_DEF(RGFW_dwm_dll, DwmSetWindowAttribute);
+	} else {
+		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load dwmapi.dll window blur setting darkmode will fail");
 	}
 
-	RGFW_LOAD_LIBRARY(RGFW_Shcore_dll, "shcore.dll");
+	RGFW_Shcore_dll = LoadLibraryA("shcore.dll");
 	if (RGFW_Shcore_dll) {
 		RGFW_PROC_DEF(RGFW_Shcore_dll, GetDpiForMonitor);
+	} else {
+		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "Failed to load shcore.dll GetDPIForMonitor functionality will fail");
 	}
 
 	_RGFW->instance = GetModuleHandleW(NULL);
@@ -12874,14 +12909,14 @@ size_t RGFW_monitor_getModesPtr(RGFW_monitor* monitor, RGFW_monitorMode** modes)
 	return count;
 }
 
-RGFWDEF void RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* node);
-void RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* node) {
+RGFWDEF RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* node);
+RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* node) {
 	DEVMODEW dm;
 	ZeroMemory(&dm, sizeof(dm));
 	dm.dmSize = sizeof(dm);
 
 	if (!EnumDisplaySettingsW(adapter->DeviceName, ENUM_CURRENT_SETTINGS, &dm)) {
-		return;
+		return RGFW_FALSE;
 	}
 
 	RECT rect;
@@ -12889,13 +12924,19 @@ void RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* node) {
 	rect.top = (LONG)dm.dmPosition.y;
 	rect.right = (LONG)((LONG)dm.dmPosition.x + (LONG)dm.dmPelsWidth);
 	rect.bottom = (LONG)((long)dm.dmPosition.y + (LONG)dm.dmPelsHeight);
+
+	node->hMonitor = NULL;
 	EnumDisplayMonitors(NULL, &rect, RGFW_win32_getMonitorHandle, (LPARAM)node);
+
+	if (node->hMonitor == NULL) return RGFW_FALSE;
 
 	RGFW_win32_getMode(&dm, &node->mon.mode);
 
 	MONITORINFOEXW monitorInfo;
 	monitorInfo.cbSize = sizeof(MONITORINFOEXW);
-	GetMonitorInfoW(node->hMonitor, (LPMONITORINFO)&monitorInfo);
+	if (GetMonitorInfoW(node->hMonitor, (LPMONITORINFO)&monitorInfo) == FALSE) {
+		return RGFW_FALSE;
+	}
 
 	node->mon.x = monitorInfo.rcMonitor.left;
 	node->mon.y = monitorInfo.rcMonitor.top;
@@ -12924,18 +12965,30 @@ void RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* node) {
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
 		_RGFW->monitors.primary = node;
 	}
+
+	return RGFW_TRUE;
 }
 
 RGFWDEF void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW* dd);
 void RGFW_win32_createMonitor(DISPLAY_DEVICEW* adapter, DISPLAY_DEVICEW* dd) {
+	RGFW_monitorNode* prev = _RGFW->monitors.list.cur;
 	RGFW_monitorNode* node = RGFW_monitors_add(NULL);
-	RGFW_win32_initMonitor(adapter, node);
-
 	wcscpy(node->adapterName, adapter->DeviceName);
-	wcscpy(node->deviceName, dd->DeviceName);
 
-	i32 size = RGFW_createUTF8FromWideStringWin32(dd->DeviceString, node->mon.name, sizeof(node->mon.name));
-	node->mon.name[size - 1] = '\0';
+	if (RGFW_win32_initMonitor(adapter, node) == RGFW_FALSE) {
+		RGFW_debugCallback(RGFW_typeError, RGFW_errPlatform, "failed to create a monitor");
+		RGFW_monitors_remove(node, prev);
+		return;
+	}
+
+	if (dd) {
+		wcscpy(node->deviceName, dd->DeviceName);
+		i32 size = RGFW_createUTF8FromWideStringWin32(dd->DeviceString, node->mon.name, sizeof(node->mon.name));
+		node->mon.name[size - 1] = '\0';
+	} else {
+		i32 size = RGFW_createUTF8FromWideStringWin32(adapter->DeviceString, node->mon.name, sizeof(node->mon.name));
+		node->mon.name[size - 1] = '\0';
+	}
 
 	RGFW_monitorCallback(_RGFW->root, &node->mon, RGFW_TRUE);
 }
@@ -13003,6 +13056,8 @@ void RGFW_pollMonitors(void) {
 			if (node) {
 				continue;
 			}
+
+			RGFW_win32_createMonitor(&adapter, &dd);
         }
 	}
 
@@ -13230,6 +13285,7 @@ void RGFW_window_flash(RGFW_window* win, RGFW_flashRequest request) {
 #define RGFW_FREE_LIBRARY(x) if (x != NULL) FreeLibrary(x); x = NULL;
 void RGFW_deinitPlatform(void) {
 	RGFW_FREE_LIBRARY(RGFW_Shcore_dll);
+	RGFW_FREE_LIBRARY(RGFW_dwm_dll);
 
 	if (RGFW_winmm_dll) {
 		if (timeEndPeriod) timeEndPeriod(1);
