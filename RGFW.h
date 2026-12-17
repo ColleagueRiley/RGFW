@@ -6550,7 +6550,7 @@ void RGFW_waitForEvent(i32 waitMS) {
 	if (RGFW_usingWayland()) {
 		#ifdef RGFW_WAYLAND
 		while (wl_display_dispatch_pending(_RGFW->wl_display) == 0) {
-			if (poll(fds, 1, waitMS) <= 0) {
+			if (poll(fds, 2, waitMS) <= 0 || (fds[1].revents & POLLIN)) {
 				wl_display_cancel_read(_RGFW->wl_display);
 				break;
 			} else {
@@ -6571,7 +6571,7 @@ void RGFW_waitForEvent(i32 waitMS) {
 	} else {
 		#ifdef RGFW_X11
 		while (XPending(_RGFW->display) == 0) {
-			if (poll(fds, 1, waitMS) <= 0)
+			if (poll(fds, 2, waitMS) <= 0 || (fds[1].revents & POLLIN))
 				break;
 
 			if (waitMS != RGFW_eventWaitNext) {
