@@ -4829,7 +4829,7 @@ RGFW_bool RGFW_monitor_getPointInPixels(RGFW_monitor* monitor, i32 xIn, i32 yIn,
 	if (monitor == NULL) return RGFW_FALSE;
 
 	if (xOut) *xOut = (i32)((float)xIn * monitor->pixelRatio);
-	if (yOut) *yOut = (i32)((float)xIn * monitor->pixelRatio);
+	if (yOut) *yOut = (i32)((float)yIn * monitor->pixelRatio);
 
 	return RGFW_TRUE;
 }
@@ -8888,7 +8888,7 @@ void RGFW_FUNC(RGFW_pollMonitors) (void) {
 		monitor.scaleX = dpi / 96.0f;
 		monitor.scaleY = dpi / 96.0f;
 
-		monitor.pixelRatio = dpi >= 192.0f ? 2.0f : 1.0f;
+		monitor.pixelRatio = (dpi / 96.0f);
 
 		XRRModeInfo* mi = RGFW_XGetMode(ci, res, ci->mode, &monitor.mode);
 
@@ -10224,7 +10224,7 @@ static void RGFW_xdg_output_logical_size(void *data, struct zxdg_output_v1 *zxdg
 
 	float dpi = scaleX * 96.0f;
 
-	monitor->pixelRatio = dpi >= 192.0f ? 2.0f : 1.0f;
+	monitor->pixelRatio = scaleX;
 
 	/* under xwayland the monitor changes w & h when compositor scales it */
 	monitor->mode.w = width;
@@ -12983,7 +12983,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 
 	node->mon.scaleX = dpiX / 96.0f;
 	node->mon.scaleY = dpiY / 96.0f;
-	node->mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
+	node->mon.pixelRatio = node->mon.scaleX;
 
 	node->mon.physW = (float)GetDeviceCaps(hdc, HORZSIZE) / 25.4f;
 	node->mon.physH = (float)GetDeviceCaps(hdc, VERTSIZE) / 25.4f;
@@ -12994,7 +12994,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 		GetDpiForMonitor(node->hMonitor, MDT_EFFECTIVE_DPI, &x, &y);
 		node->mon.scaleX = (float) (x) / (float) 96.0f;
 		node->mon.scaleY = (float) (y) / (float) 96.0f;
-		node->mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
+		node->mon.pixelRatio = node->mon.scaleX;
 	}
 
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
