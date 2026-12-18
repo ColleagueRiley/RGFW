@@ -4828,8 +4828,8 @@ void RGFW_window_center(RGFW_window* win) {
 RGFW_bool RGFW_monitor_getPointInPixels(RGFW_monitor* monitor, i32 xIn, i32 yIn, float* xOut, float* yOut) {
 	if (monitor == NULL) return RGFW_FALSE;
 
-	if (xOut) *xOut = (i32)((float)xIn * monitor->pixelRatio);
-	if (yOut) *yOut = (i32)((float)yIn * monitor->pixelRatio);
+	if (xOut) *xOut = (float)((float)xIn * monitor->pixelRatio);
+	if (yOut) *yOut = (float)((float)yIn * monitor->pixelRatio);
 
 	return RGFW_TRUE;
 }
@@ -12994,7 +12994,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 		GetDpiForMonitor(node->hMonitor, MDT_EFFECTIVE_DPI, &x, &y);
 		node->mon.scaleX = (float) (x) / (float) 96.0f;
 		node->mon.scaleY = (float) (y) / (float) 96.0f;
-		node->mon.pixelRatio = node->mon.scaleX;
+		node->mon.pixelRatio = (float) (x) / (float) 96.0f;
 	}
 
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
