@@ -10215,18 +10215,6 @@ static void RGFW_xdg_output_logical_pos(void *data, struct zxdg_output_v1 *zxdg_
 static void RGFW_xdg_output_logical_size(void *data, struct zxdg_output_v1 *zxdg_output_v1, i32 width, i32 height) {
 	RGFW_monitor* monitor = &((RGFW_monitorNode*)data)->mon;
 
-	float mon_float_width = (float) monitor->mode.w;
-	float mon_float_height = (float) monitor->mode.h;
-
-	float scaleX = (mon_float_width / (float) width);
-	float scaleY = (mon_float_height / (float) height);
-	RGFW_UNUSED(scaleY);
-
-	float dpi = scaleX * 96.0f;
-
-	monitor->pixelRatio = scaleX;
-
-	/* under xwayland the monitor changes w & h when compositor scales it */
 	monitor->mode.w = width;
 	monitor->mode.h = height;
 	RGFW_UNUSED(zxdg_output_v1);
