@@ -1500,6 +1500,17 @@ RGFWDEF RGFW_bool RGFW_monitorModeCompare(RGFW_monitorMode* mon, RGFW_monitorMod
 */
 RGFWDEF RGFW_bool RGFW_monitor_scaleToWindow(RGFW_monitor* mon, struct RGFW_window* win);
 
+/**!
+ * @brief scales a point (such as the mouse) back down into exact pixels
+ * @param monitor pointer to the monitor 
+ * @param x the x component  of the point 
+ * @param y the y component of the point 
+ * @param x [OUTPUT] the x component  of the resulting output point 
+ * @param y [OUTPUT] the y component of the resulting output point 
+ * @return a bool if the function was successful
+*/
+RGFW_bool RGFW_monitor_getPointInPixels(RGFW_monitor* monitor, i32 xIn, i32 yIn, float* xOut, float* yOut);
+
  /**!
  * @brief set (enable or disable) raw mouse mode globally
  * @param the boolean state of raw mouse mode
@@ -1737,6 +1748,17 @@ RGFWDEF RGFW_bool RGFW_window_getSize(RGFW_window* win, i32* w, i32* h);
 RGFWDEF RGFW_bool RGFW_window_getSizeInPixels(RGFW_window* win, i32* w, i32* h);
 
 /**!
+ * @brief scales a point (such as the mouse) back down into exact pixels
+ * @param win a pointer to the window
+ * @param x the x component  of the point 
+ * @param y the y component of the point 
+ * @param x [OUTPUT] the x component  of the resulting output point 
+ * @param y [OUTPUT] the y component of the resulting output point 
+ * @return a bool if the function was successful
+*/
+RGFW_bool RGFW_window_getPointInPixels(RGFW_window* win, i32 xIn, i32 yIn, float* xOut, float* yOut);
+
+	/**!
  * @brief gets the flags of the window | returns RGFW_window._flags
  * @param win a pointer to the window
  * @return the window flags
@@ -4222,6 +4244,10 @@ RGFW_bool RGFW_window_getSizeInPixels(RGFW_window* win, i32* w, i32* h) {
 	return RGFW_TRUE;
 }
 
+RGFW_bool RGFW_window_getPointInPixels(RGFW_window* win, i32 xIn, i32 yIn, float* xOut, float* yOut) {
+	RGFW_monitor* mon = RGFW_window_getMonitor(win);
+	return RGFW_monitor_getPointInPixels(mon, xIn, yIn, xOut, yOut);
+}
 
 #if defined(RGFW_USE_XDL) && defined(RGFW_X11)
 	#define XDL_IMPLEMENTATION
@@ -4800,6 +4826,15 @@ void RGFW_window_center(RGFW_window* win) {
 	if (mon == NULL) return;
 
 	RGFW_window_move(win, mon->x + ((i32)(mon->mode.w - win->w) / 2), mon->y + ((mon->mode.h - win->h) / 2));
+}
+
+RGFW_bool RGFW_monitor_getPointInPixels(RGFW_monitor* monitor, i32 xIn, i32 yIn, float* xOut, float* yOut) {
+	if (monitor == NULL) return RGFW_FALSE;
+
+	if (xOut) *xOut = (float)((float)xIn * monitor->pixelRatio);
+	if (yOut) *yOut = (float)((float)yIn * monitor->pixelRatio);
+
+	return RGFW_TRUE;
 }
 
 RGFW_bool RGFW_monitor_scaleToWindow(RGFW_monitor* mon, RGFW_window* win) {
@@ -8845,7 +8880,7 @@ void RGFW_FUNC(RGFW_pollMonitors) (void) {
 		monitor.scaleX = dpi / 96.0f;
 		monitor.scaleY = dpi / 96.0f;
 
-		monitor.pixelRatio = dpi >= 192.0f ? 2.0f : 1.0f;
+		monitor.pixelRatio = (dpi / 96.0f);
 
 		XRRModeInfo* mi = RGFW_XGetMode(ci, res, ci->mode, &monitor.mode);
 
@@ -10189,18 +10224,6 @@ static void RGFW_xdg_output_logical_pos(void *data, struct zxdg_output_v1 *zxdg_
 static void RGFW_xdg_output_logical_size(void *data, struct zxdg_output_v1 *zxdg_output_v1, i32 width, i32 height) {
 	RGFW_monitor* monitor = &((RGFW_monitorNode*)data)->mon;
 
-	float mon_float_width = (float) monitor->mode.w;
-	float mon_float_height = (float) monitor->mode.h;
-
-	float scaleX = (mon_float_width / (float) width);
-	float scaleY = (mon_float_height / (float) height);
-	RGFW_UNUSED(scaleY);
-
-	float dpi = scaleX * 96.0f;
-
-	monitor->pixelRatio = dpi >= 192.0f ? 2.0f : 1.0f;
-
-	/* under xwayland the monitor changes w & h when compositor scales it */
 	monitor->mode.w = width;
 	monitor->mode.h = height;
 	RGFW_UNUSED(zxdg_output_v1);
@@ -12944,7 +12967,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 
 	node->mon.scaleX = dpiX / 96.0f;
 	node->mon.scaleY = dpiY / 96.0f;
-	node->mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
+	node->mon.pixelRatio = node->mon.scaleX;
 
 	node->mon.physW = (float)GetDeviceCaps(hdc, HORZSIZE) / 25.4f;
 	node->mon.physH = (float)GetDeviceCaps(hdc, VERTSIZE) / 25.4f;
@@ -12955,7 +12978,7 @@ RGFW_bool RGFW_win32_initMonitor(DISPLAY_DEVICEW* adapter, RGFW_monitorNode* nod
 		GetDpiForMonitor(node->hMonitor, MDT_EFFECTIVE_DPI, &x, &y);
 		node->mon.scaleX = (float) (x) / (float) 96.0f;
 		node->mon.scaleY = (float) (y) / (float) 96.0f;
-		node->mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
+		node->mon.pixelRatio = (float) (x) / (float) 96.0f;
 	}
 
 	if (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) {
