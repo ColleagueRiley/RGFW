@@ -14460,6 +14460,15 @@ static void RGFW__osxWindowBecameKey(id self, SEL sel, id notification) {
 	object_getInstanceVariable(self, "RGFW_window", (void**)&win);
 	if (win == NULL) return;
 
+	NSUInteger flags = ((NSUInteger(*)(id, SEL))objc_msgSend)((id)objc_getClass("NSEvent"), sel_registerName("modifierFlags"));
+    RGFW_keyUpdateKeyModsEx(win,
+                          ((u32)(flags & NSEventModifierFlagCapsLock) % 255),
+                          ((flags & NSEventModifierFlagNumericPad) % 255),
+                          ((flags & NSEventModifierFlagControl) % 255),
+                          ((flags & NSEventModifierFlagOption) % 255),
+                          ((flags & NSEventModifierFlagShift) % 255),
+                          ((flags & NSEventModifierFlagCommand) % 255), 0);
+
 	RGFW_windowFocusCallback(win, RGFW_TRUE);
 }
 
@@ -14469,6 +14478,7 @@ static void RGFW__osxWindowResignKey(id self, SEL sel, id notification) {
 	object_getInstanceVariable(self, "RGFW_window", (void**)&win);
 	if (win == NULL) return;
 
+	win->internal.mod = 0;
 	RGFW_windowFocusCallback(win, RGFW_FALSE);
 }
 
@@ -14551,8 +14561,9 @@ static void RGFW__osxMouseEntered(id self, SEL _cmd, id event) {
     object_getInstanceVariable(self, "RGFW_window", (void**)&win);
     if (win == NULL) return;
 
+	NSRect content = ((NSRect(*)(id, SEL))abi_objc_msgSend_stret)((id)win->src.view, sel_registerName("frame"));
     NSPoint p = ((NSPoint(*)(id, SEL))objc_msgSend)(event, sel_registerName("locationInWindow"));
-    RGFW_mouseNotifyCallback(win, (i32)p.x, (i32)(win->h - p.y), 1);
+    RGFW_mouseNotifyCallback(win, (i32)p.x, (i32)(content.size.height - p.y), 1);
 }
 
 static void RGFW__osxMouseExited(id self, SEL _cmd, id event) {
@@ -15227,6 +15238,15 @@ void RGFW_pollEvents(void) {
 
 		if (e == NULL) {
 			break;
+		}
+
+		u32 flags = (u32)((u32(*)(id, SEL))objc_msgSend)((id)e, sel_registerName("modifierFlags"));
+		if (flags & NSEventModifierFlagCommand) {
+			id window = objc_msgSend_id(_RGFW->NSApp, sel_registerName("keyWindow"));
+
+			if (window) {
+				objc_msgSend_void_id((id)window, sel_registerName("sendEvent:"), e);
+			}
 		}
 
 		objc_msgSend_void_id((id)_RGFW->NSApp, sel_registerName("sendEvent:"), e);
