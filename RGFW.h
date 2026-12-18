@@ -1500,6 +1500,17 @@ RGFWDEF RGFW_bool RGFW_monitorModeCompare(RGFW_monitorMode* mon, RGFW_monitorMod
 */
 RGFWDEF RGFW_bool RGFW_monitor_scaleToWindow(RGFW_monitor* mon, struct RGFW_window* win);
 
+/**!
+ * @brief scales a point (such as the mouse) back down into exact pixels
+ * @param monitor pointer to the monitor 
+ * @param x the x component  of the point 
+ * @param y the y component of the point 
+ * @param x [OUTPUT] the x component  of the resulting output point 
+ * @param y [OUTPUT] the y component of the resulting output point 
+ * @return a bool if the function was successful
+*/
+RGFW_bool RGFW_monitor_getPointInPixels(RGFW_monitor* monitor, i32 xIn, i32 yIn, float* xOut, float* yOut);
+
  /**!
  * @brief set (enable or disable) raw mouse mode globally
  * @param the boolean state of raw mouse mode
@@ -1737,6 +1748,17 @@ RGFWDEF RGFW_bool RGFW_window_getSize(RGFW_window* win, i32* w, i32* h);
 RGFWDEF RGFW_bool RGFW_window_getSizeInPixels(RGFW_window* win, i32* w, i32* h);
 
 /**!
+ * @brief scales a point (such as the mouse) back down into exact pixels
+ * @param win a pointer to the window
+ * @param x the x component  of the point 
+ * @param y the y component of the point 
+ * @param x [OUTPUT] the x component  of the resulting output point 
+ * @param y [OUTPUT] the y component of the resulting output point 
+ * @return a bool if the function was successful
+*/
+RGFW_bool RGFW_window_getPointInPixels(RGFW_window* win, i32 xIn, i32 yIn, float* xOut, float* yOut);
+
+	/**!
  * @brief gets the flags of the window | returns RGFW_window._flags
  * @param win a pointer to the window
  * @return the window flags
@@ -4219,6 +4241,10 @@ RGFW_bool RGFW_window_getSizeInPixels(RGFW_window* win, i32* w, i32* h) {
 	return RGFW_TRUE;
 }
 
+RGFW_bool RGFW_window_getPointInPixels(RGFW_window* win, i32 xIn, i32 yIn, float* xOut, float* yOut) {
+	RGFW_monitor* mon = RGFW_window_getMonitor(win);
+	return RGFW_monitor_getPointInPixels(mon, xIn, yIn, xOut, yOut);
+}
 
 #if defined(RGFW_USE_XDL) && defined(RGFW_X11)
 	#define XDL_IMPLEMENTATION
@@ -4797,6 +4823,15 @@ void RGFW_window_center(RGFW_window* win) {
 	if (mon == NULL) return;
 
 	RGFW_window_move(win, mon->x + ((i32)(mon->mode.w - win->w) / 2), mon->y + ((mon->mode.h - win->h) / 2));
+}
+
+RGFW_bool RGFW_monitor_getPointInPixels(RGFW_monitor* monitor, i32 xIn, i32 yIn, float* xOut, float* yOut) {
+	if (monitor == NULL) return RGFW_FALSE;
+
+	if (xOut) *xOut = (i32)((float)xIn * monitor->pixelRatio);
+	if (yOut) *yOut = (i32)((float)xIn * monitor->pixelRatio);
+
+	return RGFW_TRUE;
 }
 
 RGFW_bool RGFW_monitor_scaleToWindow(RGFW_monitor* mon, RGFW_window* win) {
